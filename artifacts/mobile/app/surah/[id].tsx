@@ -1,7 +1,9 @@
 import { SURAHS } from "@/constants/surahs";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { useTranslations } from "@/hooks/useTranslations";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect } from "react";
 import {
@@ -24,19 +26,24 @@ interface Ayah {
 interface SurahData {
   ayahs: Ayah[];
   name: string;
-  englishName: string;
 }
 
 async function fetchSurah(id: number): Promise<SurahData> {
   const res = await fetch(`https://api.alquran.cloud/v1/surah/${id}`);
-  if (!res.ok) throw new Error("فشل تحميل السورة");
+  if (!res.ok) throw new Error("network error");
   const json = await res.json();
   return json.data;
+}
+
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+function toArabicIndic(n: number): string {
+  return n.toString().replace(/[0-9]/g, (d) => ARABIC_DIGITS[parseInt(d)]);
 }
 
 export default function SurahScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
+  const t = useTranslations();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { recordRead, fontSize, increaseFontSize, decreaseFontSize } = useApp();
@@ -56,55 +63,61 @@ export default function SurahScreen() {
   }, []);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const showBismillah = surahId !== 1 && surahId !== 9;
+  const showBismillah = surahId !== 9;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { paddingTop: topPad + 8, borderBottomColor: colors.border, backgroundColor: colors.background },
-        ]}
+      <LinearGradient
+        colors={[colors.gradientStart, colors.gradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.gradientHeader, { paddingTop: topPad + 8 }]}
       >
-        <View style={styles.headerLeft}>
-          <Pressable
-            onPress={() => router.back()}
-            style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.6 : 1 }]}
-          >
-            <Feather name="chevron-right" size={24} color={colors.primary} />
-          </Pressable>
-        </View>
+        <View style={styles.headerRow}>
+          <View style={styles.headerLeft}>
+            <Pressable
+              onPress={() => router.back()}
+              style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Feather name="chevron-right" size={24} color="#FFFFFF" />
+            </Pressable>
+          </View>
 
-        <View style={styles.headerCenter}>
-          <Text style={[styles.headerArabic, { color: colors.foreground }]}>
-            {meta?.arabicName ?? ""}
-          </Text>
-          <Text style={[styles.headerSub, { color: colors.mutedForeground }]}>
-            {meta?.transliteration} · {meta?.versesCount} آية · {meta?.revelationType}
-          </Text>
-        </View>
+          <View style={styles.headerCenter}>
+            <Text style={styles.headerArabicWhite}>{meta?.arabicName ?? ""}</Text>
+            <Text style={styles.headerSubWhite}>
+              {meta?.transliteration} · {meta?.versesCount} {t.verses} · {meta?.revelationType}
+            </Text>
+          </View>
 
-        <View style={styles.headerRight}>
-          <Pressable
-            onPress={increaseFontSize}
-            style={({ pressed }) => [styles.fontBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.7 : 1 }]}
-          >
-            <Text style={[styles.fontBtnText, { color: colors.primary }]}>أ+</Text>
-          </Pressable>
-          <Pressable
-            onPress={decreaseFontSize}
-            style={({ pressed }) => [styles.fontBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.7 : 1 }]}
-          >
-            <Text style={[styles.fontBtnText, { color: colors.primary }]}>أ-</Text>
-          </Pressable>
+          <View style={styles.headerRight}>
+            <Pressable
+              onPress={increaseFontSize}
+              style={({ pressed }) => [
+                styles.fontBtn,
+                { backgroundColor: "rgba(255,255,255,0.2)", opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Text style={styles.fontBtnText}>{t.fontBigger}</Text>
+            </Pressable>
+            <Pressable
+              onPress={decreaseFontSize}
+              style={({ pressed }) => [
+                styles.fontBtn,
+                { backgroundColor: "rgba(255,255,255,0.2)", opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Text style={styles.fontBtnText}>{t.fontSmaller}</Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
+      </LinearGradient>
 
       {isLoading && (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} size="large" />
           <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>
-            جاري تحميل السورة...
+            {t.loading}
           </Text>
         </View>
       )}
@@ -112,53 +125,66 @@ export default function SurahScreen() {
       {isError && (
         <View style={styles.center}>
           <Feather name="wifi-off" size={40} color={colors.mutedForeground} />
-          <Text style={[styles.errorText, { color: colors.mutedForeground }]}>
-            تعذّر تحميل السورة
-          </Text>
+          <Text style={[styles.errorText, { color: colors.mutedForeground }]}>{t.errorLoad}</Text>
           <Pressable
             onPress={() => refetch()}
             style={[styles.retryBtn, { backgroundColor: colors.primary }]}
           >
-            <Text style={[styles.retryText, { color: colors.primaryForeground }]}>إعادة المحاولة</Text>
+            <Text style={[styles.retryText, { color: colors.primaryForeground }]}>{t.retry}</Text>
           </Pressable>
         </View>
       )}
 
       {data && !isLoading && (
         <ScrollView
-          contentContainerStyle={[styles.ayahList, { paddingBottom: insets.bottom + 100 }]}
+          contentContainerStyle={[styles.ayahContainer, { paddingBottom: insets.bottom + 100 }]}
           showsVerticalScrollIndicator={false}
+          contentInsetAdjustmentBehavior="automatic"
         >
-          {surahId !== 9 && (
+          {showBismillah && (
             <View style={[styles.bismillahCard, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
-              <Text style={[styles.bismillahText, { color: colors.primary, fontSize: fontSize + 4 }]}>
+              <Text style={[styles.bismillahText, { color: colors.primary, fontSize: fontSize + 2 }]}>
                 بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ
               </Text>
             </View>
           )}
 
-          {data.ayahs
-            .filter((a) => !(surahId === 1 && a.numberInSurah === 1 && showBismillah === false) ? true : true)
-            .map((ayah) => (
-              <View
-                key={ayah.numberInSurah}
-                style={[styles.ayahRow, { borderBottomColor: colors.border }]}
-              >
-                <View style={[styles.ayahNumBadge, { backgroundColor: colors.secondary }]}>
-                  <Text style={[styles.ayahNum, { color: colors.primary }]}>
-                    {ayah.numberInSurah}
+          <View
+            style={[
+              styles.paragraphCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                shadowColor: colors.primary,
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.06,
+                shadowRadius: 12,
+                elevation: 3,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.quranParagraph,
+                {
+                  fontSize,
+                  lineHeight: fontSize * 2.1,
+                  color: colors.foreground,
+                  textAlign: "justify",
+                },
+              ]}
+              writingDirection="rtl"
+            >
+              {data.ayahs.map((ayah) => (
+                <React.Fragment key={ayah.numberInSurah}>
+                  <Text style={{ color: colors.foreground }}>{ayah.text}</Text>
+                  <Text style={{ color: colors.primary, fontSize: fontSize - 4, fontWeight: "700" }}>
+                    {" "}﴿{toArabicIndic(ayah.numberInSurah)}﴾{" "}
                   </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.ayahText,
-                    { color: colors.foreground, fontSize: fontSize, lineHeight: fontSize * 1.9 },
-                  ]}
-                >
-                  {ayah.text}
-                </Text>
-              </View>
-            ))}
+                </React.Fragment>
+              ))}
+            </Text>
+          </View>
         </ScrollView>
       )}
     </View>
@@ -167,37 +193,35 @@ export default function SurahScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
+  gradientHeader: {
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
     gap: 12,
   },
-  headerLeft: {
-    width: 48,
-    alignItems: "flex-start",
-  },
+  headerLeft: { width: 40 },
   headerCenter: {
     flex: 1,
     alignItems: "center",
-    gap: 2,
+    gap: 3,
   },
   headerRight: {
     flexDirection: "row",
     gap: 6,
   },
-  backBtn: {
-    padding: 4,
-  },
-  headerArabic: {
+  backBtn: { padding: 4 },
+  headerArabicWhite: {
     fontSize: 22,
     fontWeight: "700",
+    color: "#FFFFFF",
     textAlign: "center",
   },
-  headerSub: {
+  headerSubWhite: {
     fontSize: 12,
+    color: "rgba(255,255,255,0.75)",
     textAlign: "center",
   },
   fontBtn: {
@@ -208,8 +232,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   fontBtnText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
+    color: "#FFFFFF",
   },
   center: {
     flex: 1,
@@ -218,13 +243,8 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 32,
   },
-  loadingText: {
-    fontSize: 16,
-  },
-  errorText: {
-    fontSize: 16,
-    textAlign: "center",
-  },
+  loadingText: { fontSize: 16 },
+  errorText: { fontSize: 16, textAlign: "center" },
   retryBtn: {
     paddingHorizontal: 24,
     paddingVertical: 12,
@@ -234,45 +254,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
   },
-  ayahList: {
-    paddingHorizontal: 20,
+  ayahContainer: {
+    paddingHorizontal: 16,
     paddingTop: 16,
-    gap: 0,
+    gap: 12,
   },
   bismillahCard: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    padding: 20,
+    paddingVertical: 20,
+    paddingHorizontal: 16,
     alignItems: "center",
-    marginBottom: 16,
   },
   bismillahText: {
     fontWeight: "600",
     textAlign: "center",
     lineHeight: 44,
   },
-  ayahRow: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    gap: 12,
-    alignItems: "flex-end",
+  paragraphCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 20,
   },
-  ayahNumBadge: {
-    alignSelf: "flex-start",
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ayahNum: {
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  ayahText: {
-    textAlign: "right",
+  quranParagraph: {
     fontWeight: "400",
-    letterSpacing: 0.5,
     writingDirection: "rtl",
+    letterSpacing: 0.3,
   },
 });

@@ -1,7 +1,9 @@
 import { SURAHS } from "@/constants/surahs";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { useTranslations } from "@/hooks/useTranslations";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
@@ -17,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function QuranScreen() {
   const colors = useColors();
+  const t = useTranslations();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { dailyStreak, lastReadDate } = useApp();
@@ -25,6 +28,7 @@ export default function QuranScreen() {
 
   const today = new Date().toISOString().split("T")[0];
   const readToday = lastReadDate === today;
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = search.trim()
     ? SURAHS.filter(
@@ -35,8 +39,6 @@ export default function QuranScreen() {
       )
     : SURAHS;
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-
   const renderSurah = useCallback(
     ({ item }: { item: (typeof SURAHS)[0] }) => (
       <Pressable
@@ -46,8 +48,13 @@ export default function QuranScreen() {
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
-            opacity: pressed ? 0.8 : 1,
+            opacity: pressed ? 0.85 : 1,
             transform: [{ scale: pressed ? 0.985 : 1 }],
+            shadowColor: colors.primary,
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.06,
+            shadowRadius: 8,
+            elevation: 2,
           },
         ]}
       >
@@ -69,60 +76,85 @@ export default function QuranScreen() {
               {
                 backgroundColor:
                   item.revelationType === "مكية"
-                    ? colors.accent
-                    : colors.secondary,
+                    ? colors.secondary
+                    : colors.accent,
               },
             ]}
           >
-            <Text style={[styles.typeText, { color: colors.accentForeground }]}>
+            <Text
+              style={[
+                styles.typeText,
+                {
+                  color:
+                    item.revelationType === "مكية"
+                      ? colors.primary
+                      : colors.accentForeground,
+                },
+              ]}
+            >
               {item.revelationType}
             </Text>
           </View>
           <Text style={[styles.verseCount, { color: colors.mutedForeground }]}>
-            {item.versesCount} آية
+            {item.versesCount} {t.verses}
           </Text>
         </View>
 
         <Feather name="chevron-left" size={16} color={colors.mutedForeground} />
       </Pressable>
     ),
-    [colors, router]
+    [colors, router, t]
   );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 12, backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+      <LinearGradient
+        colors={[colors.gradientStart, colors.gradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.gradientHeader, { paddingTop: topPad + 12 }]}
+      >
         <View style={styles.headerTop}>
-          <Text style={[styles.headerTitle, { color: colors.foreground }]}>القرآن الكريم</Text>
-          <View style={[styles.streakPill, { backgroundColor: colors.secondary }]}>
-            <Feather name="zap" size={14} color={colors.primary} />
-            <Text style={[styles.streakText, { color: colors.primary }]}>
-              {dailyStreak} يوم
+          <Text style={styles.headerTitleWhite}>{t.quranTitle}</Text>
+          <Pressable
+            onPress={() => inputRef.current?.focus()}
+            style={[styles.streakPill, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+          >
+            <Feather
+              name="zap"
+              size={14}
+              color={readToday ? colors.streakGold : "rgba(255,255,255,0.7)"}
+            />
+            <Text style={[styles.streakText, { color: readToday ? colors.streakGold : "rgba(255,255,255,0.9)" }]}>
+              {dailyStreak} {t.days}
             </Text>
             {readToday && (
-              <View style={[styles.dot, { backgroundColor: colors.primary }]} />
+              <View style={[styles.dot, { backgroundColor: colors.streakGold }]} />
             )}
-          </View>
+          </Pressable>
         </View>
 
         {dailyStreak > 0 && (
-          <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
+          <View style={styles.progressBarBg}>
             <View
               style={[
                 styles.progressFill,
-                { backgroundColor: colors.primary, width: `${Math.min(dailyStreak * 10, 100)}%` },
+                {
+                  backgroundColor: colors.streakGold,
+                  width: `${Math.min(dailyStreak * 10, 100)}%`,
+                },
               ]}
             />
           </View>
         )}
 
-        <View style={[styles.searchBox, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+        <View style={[styles.searchBox, { backgroundColor: "rgba(255,255,255,0.95)", borderColor: "transparent" }]}>
           <Feather name="search" size={16} color={colors.mutedForeground} />
           <TextInput
             ref={inputRef}
             value={search}
             onChangeText={setSearch}
-            placeholder="ابحث عن سورة..."
+            placeholder={t.search}
             placeholderTextColor={colors.mutedForeground}
             style={[styles.searchInput, { color: colors.foreground }]}
             textAlign="right"
@@ -134,7 +166,7 @@ export default function QuranScreen() {
             </Pressable>
           )}
         </View>
-      </View>
+      </LinearGradient>
 
       <FlatList
         data={filtered}
@@ -142,12 +174,11 @@ export default function QuranScreen() {
         renderItem={renderSurah}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
-        scrollEnabled={!!filtered.length}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Feather name="book-open" size={40} color={colors.mutedForeground} />
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              لا توجد نتائج
+              {t.noResults}
             </Text>
           </View>
         }
@@ -158,10 +189,9 @@ export default function QuranScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
+  gradientHeader: {
     paddingHorizontal: 20,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
+    paddingBottom: 16,
     gap: 10,
   },
   headerTop: {
@@ -169,30 +199,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  headerTitle: {
+  headerTitleWhite: {
     fontSize: 26,
     fontWeight: "700",
+    color: "#FFFFFF",
   },
   streakPill: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: 20,
     gap: 4,
   },
   streakText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   dot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-  progressBar: {
+  progressBarBg: {
     height: 4,
     borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.3)",
     overflow: "hidden",
   },
   progressFill: {
@@ -204,7 +236,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     gap: 8,
   },
@@ -216,22 +248,21 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    gap: 8,
   },
   surahRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 14,
+    paddingVertical: 13,
+    borderRadius: 16,
     borderWidth: 1,
     gap: 12,
     marginBottom: 8,
   },
   numberBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -259,7 +290,7 @@ const styles = StyleSheet.create({
   },
   typeBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 8,
   },
   typeText: {

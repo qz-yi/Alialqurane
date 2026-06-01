@@ -9,21 +9,23 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { useTranslations } from "@/hooks/useTranslations";
 
 function NativeTabLayout() {
+  const t = useTranslations();
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="profile">
         <Icon sf={{ default: "person.crop.circle", selected: "person.crop.circle.fill" }} />
-        <Label>الملف</Label>
+        <Label>{t.profileTab}</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="index">
         <Icon sf={{ default: "book", selected: "book.fill" }} />
-        <Label>القرآن</Label>
+        <Label>{t.quranTab}</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="azkar">
         <Icon sf={{ default: "moon.stars", selected: "moon.stars.fill" }} />
-        <Label>الأذكار</Label>
+        <Label>{t.azkarTab}</Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -31,6 +33,7 @@ function NativeTabLayout() {
 
 function ClassicTabLayout() {
   const colors = useColors();
+  const t = useTranslations();
   const colorScheme = useColorScheme();
   const insets = useSafeAreaInsets();
   const isDark = colorScheme === "dark";
@@ -46,7 +49,7 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : colors.background,
+          backgroundColor: isIOS ? "transparent" : colors.card,
           borderTopWidth: 1,
           borderTopColor: colors.border,
           elevation: 0,
@@ -62,7 +65,7 @@ function ClassicTabLayout() {
             />
           ) : isWeb ? (
             <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
+              style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]}
             />
           ) : null,
         tabBarLabelStyle: {
@@ -75,7 +78,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "الملف الشخصي",
+          title: t.profileTab,
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="person.crop.circle" tintColor={color} size={24} />
@@ -87,7 +90,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "القرآن الكريم",
+          title: t.quranTab,
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="book" tintColor={color} size={24} />
@@ -99,7 +102,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="azkar"
         options={{
-          title: "الأذكار",
+          title: t.azkarTab,
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="moon.stars" tintColor={color} size={24} />

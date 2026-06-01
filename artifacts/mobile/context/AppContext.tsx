@@ -1,6 +1,23 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { Appearance } from "react-native";
+import { Platform } from "react-native";
+
+import type { Language } from "@/constants/i18n";
+
+export interface AvatarPreset {
+  type: "preset";
+  id: number;
+  bg: string;
+  letter: string;
+  textColor: string;
+}
+
+export interface AvatarCustom {
+  type: "custom";
+  uri: string;
+}
+
+export type AvatarData = AvatarPreset | AvatarCustom;
 
 interface AppContextType {
   isLoading: boolean;
@@ -8,8 +25,12 @@ interface AppContextType {
   setHasSeenSplash: (value: boolean) => Promise<void>;
   isDark: boolean;
   toggleDarkMode: () => Promise<void>;
+  language: Language;
+  setLanguage: (lang: Language) => Promise<void>;
   userName: string;
   setUserName: (name: string) => Promise<void>;
+  avatar: AvatarData | null;
+  setAvatar: (data: AvatarData) => Promise<void>;
   dailyStreak: number;
   lastReadDate: string | null;
   recordRead: () => Promise<void>;
@@ -18,13 +39,21 @@ interface AppContextType {
   decreaseFontSize: () => void;
 }
 
-const AppContext = createContext<AppContextType | null>(null);
+export const AppContext = createContext<AppContextType | null>(null);
+
+function applyWebDarkClass(isDark: boolean) {
+  if (Platform.OS === "web" && typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", isDark);
+  }
+}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [hasSeenSplash, _setHasSeenSplash] = useState(false);
   const [isDark, _setIsDark] = useState(false);
+  const [language, _setLanguage] = useState<Language>("ar");
   const [userName, _setUserName] = useState("");
+  const [avatar, _setAvatar] = useState<AvatarData | null>(null);
   const [dailyStreak, setDailyStreak] = useState(0);
   const [lastReadDate, setLastReadDate] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(22);
@@ -32,23 +61,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const load = async () => {
       try {
-        const [seen, scheme, name, streak, lastRead, fs] = await Promise.all([
-          AsyncStorage.getItem("hasSeenSplash"),
-          AsyncStorage.getItem("colorScheme"),
-          AsyncStorage.getItem("userName"),
-          AsyncStorage.getItem("dailyStreak"),
-          AsyncStorage.getItem("lastReadDate"),
-          AsyncStorage.getItem("fontSize"),
-        ]);
+        const [seen, scheme, lang, name, av, streak, lastRead, fs] =
+          await Promise.all([
+            AsyncStorage.getItem("hasSeenSplash"),
+            AsyncStorage.getItem("colorScheme"),
+            AsyncStorage.getItem("language"),
+            AsyncStorage.getItem("userName"),
+            AsyncStorage.getItem("avatar"),
+            AsyncStorage.getItem("dailyStreak"),
+            AsyncStorage.getItem("lastReadDate"),
+            AsyncStorage.getItem("fontSize"),
+          ]);
 
         if (seen === "true") _setHasSeenSplash(true);
 
-        if (scheme === "dark" || scheme === "light") {
-          _setIsDark(scheme === "dark");
-          Appearance.setColorScheme(scheme);
-        }
+        const dark = scheme === "dark";
+        _setIsDark(dark);
+        applyWebDarkClass(dark);
 
+        if (lang === "ar" || lang === "en") _setLanguage(lang);
         if (name) _setUserName(name);
+        if (av) {
+          try {
+            _setAvatar(JSON.parse(av));
+          } catch (_e) {}
+        }
         if (streak) setDailyStreak(parseInt(streak, 10));
         if (lastRead) setLastReadDate(lastRead);
         if (fs) setFontSize(parseInt(fs, 10));
@@ -68,9 +105,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleDarkMode = async () => {
     const newDark = !isDark;
     _setIsDark(newDark);
-    const scheme = newDark ? "dark" : "light";
-    Appearance.setColorScheme(scheme);
-    await AsyncStorage.setItem("colorScheme", scheme);
+    applyWebDarkClass(newDark);
+    await AsyncStorage.setItem("colorScheme", newDark ? "dark" : "light");
+  };
+
+  const setLanguage = async (lang: Language) => {
+    _setLanguage(lang);
+    await AsyncStorage.setItem("language", lang);
   };
 
   const setUserName = async (name: string) => {
@@ -78,10 +119,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("userName", name);
   };
 
+  const setAvatar = async (data: AvatarData) => {
+    _setAvatar(data);
+    await AsyncStorage.setItem("avatar", JSON.stringify(data));
+  };
+
   const recordRead = async () => {
     const today = new Date().toISOString().split("T")[0];
     if (lastReadDate === today) return;
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+    const yesterday = new Date(Date.now() - 86400000)
+      .toISOString()
+      .split("T")[0];
     const newStreak = lastReadDate === yesterday ? dailyStreak + 1 : 1;
     setDailyStreak(newStreak);
     setLastReadDate(today);
@@ -92,15 +140,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const increaseFontSize = () => {
-    const newSize = Math.min(fontSize + 2, 36);
-    setFontSize(newSize);
-    AsyncStorage.setItem("fontSize", newSize.toString());
+    const s = Math.min(fontSize + 2, 36);
+    setFontSize(s);
+    AsyncStorage.setItem("fontSize", s.toString());
   };
 
   const decreaseFontSize = () => {
-    const newSize = Math.max(fontSize - 2, 16);
-    setFontSize(newSize);
-    AsyncStorage.setItem("fontSize", newSize.toString());
+    const s = Math.max(fontSize - 2, 16);
+    setFontSize(s);
+    AsyncStorage.setItem("fontSize", s.toString());
   };
 
   return (
@@ -111,8 +159,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setHasSeenSplash,
         isDark,
         toggleDarkMode,
+        language,
+        setLanguage,
         userName,
         setUserName,
+        avatar,
+        setAvatar,
         dailyStreak,
         lastReadDate,
         recordRead,

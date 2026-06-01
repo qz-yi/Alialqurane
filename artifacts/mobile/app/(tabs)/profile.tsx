@@ -1,9 +1,13 @@
-import { useApp } from "@/context/AppContext";
+import AvatarModal, { PRESET_AVATARS } from "@/components/AvatarModal";
+import { useApp, type AvatarData } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { useTranslations } from "@/hooks/useTranslations";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -15,13 +19,77 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+function AvatarDisplay({ avatar, userName, size = 78 }: { avatar: AvatarData | null; userName: string; size?: number }) {
+  const colors = useColors();
+
+  if (avatar?.type === "custom") {
+    return (
+      <Image
+        source={{ uri: avatar.uri }}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+      />
+    );
+  }
+
+  if (avatar?.type === "preset") {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: avatar.bg,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ fontSize: size * 0.42, fontWeight: "700", color: avatar.textColor }}>
+          {avatar.letter}
+        </Text>
+      </View>
+    );
+  }
+
+  const defaultLetter = (userName || "م")[0];
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: colors.secondary,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text style={{ fontSize: size * 0.42, fontWeight: "700", color: colors.primary }}>
+        {defaultLetter}
+      </Text>
+    </View>
+  );
+}
+
 export default function ProfileScreen() {
   const colors = useColors();
+  const t = useTranslations();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isDark, toggleDarkMode, userName, setUserName, dailyStreak, lastReadDate } = useApp();
+  const {
+    isDark,
+    toggleDarkMode,
+    language,
+    setLanguage,
+    userName,
+    setUserName,
+    avatar,
+    setAvatar,
+    dailyStreak,
+    lastReadDate,
+  } = useApp();
+
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(userName);
+  const [avatarModalVisible, setAvatarModalVisible] = useState(false);
 
   const today = new Date().toISOString().split("T")[0];
   const readToday = lastReadDate === today;
@@ -32,103 +100,184 @@ export default function ProfileScreen() {
     setEditingName(false);
   };
 
+  const handleAvatarSelect = async (data: AvatarData) => {
+    await setAvatar(data);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View
         style={[
           styles.header,
-          { paddingTop: topPad + 12, borderBottomColor: colors.border, backgroundColor: colors.background },
+          {
+            paddingTop: topPad + 12,
+            borderBottomColor: colors.border,
+            backgroundColor: colors.background,
+          },
         ]}
       >
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>الملف الشخصي</Text>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>
+          {t.profileTitle}
+        </Text>
       </View>
 
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={[styles.avatarRing, { borderColor: colors.primary + "50" }]}>
-            <View style={[styles.avatarInner, { backgroundColor: colors.secondary }]}>
-              <Text style={[styles.avatarEmoji, { color: colors.primary }]}>
-                {(userName || "م")[0]}
-              </Text>
+        <LinearGradient
+          colors={[colors.gradientStart, colors.gradientEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.profileCard}
+        >
+          <Pressable
+            onPress={() => setAvatarModalVisible(true)}
+            style={({ pressed }) => [styles.avatarTap, { opacity: pressed ? 0.85 : 1 }]}
+          >
+            <View style={styles.avatarRing}>
+              <AvatarDisplay avatar={avatar} userName={userName} size={74} />
             </View>
-          </View>
+            <View style={styles.editBadge}>
+              <Feather name="camera" size={11} color="#FFFFFF" />
+            </View>
+          </Pressable>
 
           {editingName ? (
             <View style={styles.nameEditRow}>
               <TextInput
                 value={nameInput}
                 onChangeText={setNameInput}
-                style={[styles.nameInput, { color: colors.foreground, borderColor: colors.primary, backgroundColor: colors.secondary }]}
-                placeholder="اسمك"
-                placeholderTextColor={colors.mutedForeground}
+                style={[styles.nameInput, { borderColor: "rgba(255,255,255,0.5)", backgroundColor: "rgba(255,255,255,0.15)", color: "#FFFFFF" }]}
+                placeholder={t.addName}
+                placeholderTextColor="rgba(255,255,255,0.6)"
                 textAlign="right"
                 autoFocus
                 onSubmitEditing={saveUserName}
               />
-              <Pressable onPress={saveUserName} style={[styles.saveBtn, { backgroundColor: colors.primary }]}>
-                <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>حفظ</Text>
+              <Pressable onPress={saveUserName} style={styles.saveBtn}>
+                <Text style={styles.saveBtnText}>{t.save}</Text>
               </Pressable>
             </View>
           ) : (
             <Pressable onPress={() => { setNameInput(userName); setEditingName(true); }} style={styles.nameRow}>
-              <Text style={[styles.userName, { color: colors.foreground }]}>
-                {userName || "اضف اسمك"}
-              </Text>
-              <Feather name="edit-2" size={14} color={colors.mutedForeground} />
+              <Text style={styles.userNameWhite}>{userName || t.addName}</Text>
+              <Feather name="edit-2" size={14} color="rgba(255,255,255,0.7)" />
             </Pressable>
           )}
 
-          <Text style={[styles.userLabel, { color: colors.mutedForeground }]}>بسم الله الرحمن الرحيم</Text>
-        </View>
+          <Text style={styles.bismillahWhite}>بسم الله الرحمن الرحيم</Text>
+        </LinearGradient>
 
         <View style={styles.statsRow}>
-          <View style={[styles.statCard, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
-            <View style={styles.statIcon}>
-              <Feather name="zap" size={20} color={colors.primary} />
-            </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>{dailyStreak}</Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>يوم متواصل</Text>
+          <View
+            style={[
+              styles.statCard,
+              {
+                backgroundColor: colors.streakGoldBg,
+                borderColor: colors.streakGold + "40",
+                shadowColor: colors.streakGold,
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.15,
+                shadowRadius: 8,
+                elevation: 3,
+              },
+            ]}
+          >
+            <Feather name="zap" size={22} color={colors.streakGold} />
+            <Text style={[styles.statValue, { color: colors.streakGold }]}>{dailyStreak}</Text>
+            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{t.streakLabel}</Text>
           </View>
-          <View style={[styles.statCard, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
-            <View style={styles.statIcon}>
-              <Feather name="check-circle" size={20} color={readToday ? colors.primary : colors.mutedForeground} />
-            </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>{readToday ? "✓" : "–"}</Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>قرأت اليوم</Text>
+          <View
+            style={[
+              styles.statCard,
+              {
+                backgroundColor: readToday ? colors.secondary : colors.muted,
+                borderColor: readToday ? colors.primary + "40" : colors.border,
+                shadowColor: colors.primary,
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.08,
+                shadowRadius: 8,
+                elevation: 2,
+              },
+            ]}
+          >
+            <Feather name="check-circle" size={22} color={readToday ? colors.primary : colors.mutedForeground} />
+            <Text style={[styles.statValue, { color: readToday ? colors.primary : colors.mutedForeground }]}>
+              {readToday ? "✓" : "–"}
+            </Text>
+            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{t.readToday}</Text>
           </View>
         </View>
 
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الإعدادات</Text>
+        <View
+          style={[
+            styles.section,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.05,
+              shadowRadius: 8,
+              elevation: 2,
+            },
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{t.settings}</Text>
 
           <View style={[styles.settingRow, { borderTopColor: colors.border }]}>
             <Switch
               value={isDark}
               onValueChange={toggleDarkMode}
-              trackColor={{ false: colors.muted, true: colors.primary }}
-              thumbColor={colors.primaryForeground}
+              trackColor={{ false: colors.muted, true: colors.primary + "80" }}
+              thumbColor={isDark ? colors.primary : colors.card}
             />
             <View style={styles.settingInfo}>
-              <Text style={[styles.settingLabel, { color: colors.foreground }]}>الوضع الليلي</Text>
+              <Text style={[styles.settingLabel, { color: colors.foreground }]}>{t.darkMode}</Text>
               <Text style={[styles.settingDesc, { color: colors.mutedForeground }]}>
-                {isDark ? "تفعيل" : "إيقاف"}
+                {isDark ? t.darkModeOn : t.darkModeOff}
               </Text>
             </View>
             <Feather name={isDark ? "moon" : "sun"} size={18} color={colors.primary} />
           </View>
 
           <View style={[styles.settingRow, { borderTopColor: colors.border }]}>
-            <View style={[styles.langBadge, { backgroundColor: colors.accent }]}>
-              <Text style={[styles.langText, { color: colors.primary }]}>عربي</Text>
+            <View style={styles.langToggleRow}>
+              <Pressable
+                onPress={() => setLanguage("ar")}
+                style={[
+                  styles.langOption,
+                  {
+                    backgroundColor: language === "ar" ? colors.primary : colors.muted,
+                    borderColor: language === "ar" ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.langOptionText, { color: language === "ar" ? "#FFFFFF" : colors.mutedForeground }]}>
+                  عربي
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setLanguage("en")}
+                style={[
+                  styles.langOption,
+                  {
+                    backgroundColor: language === "en" ? colors.primary : colors.muted,
+                    borderColor: language === "en" ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.langOptionText, { color: language === "en" ? "#FFFFFF" : colors.mutedForeground }]}>
+                  EN
+                </Text>
+              </Pressable>
             </View>
             <View style={styles.settingInfo}>
-              <Text style={[styles.settingLabel, { color: colors.foreground }]}>اللغة</Text>
-              <Text style={[styles.settingDesc, { color: colors.mutedForeground }]}>العربية</Text>
+              <Text style={[styles.settingLabel, { color: colors.foreground }]}>{t.language}</Text>
+              <Text style={[styles.settingDesc, { color: colors.mutedForeground }]}>{t.langName}</Text>
             </View>
-            <Feather name="globe" size={18} color={colors.mutedForeground} />
+            <Feather name="globe" size={18} color={colors.primary} />
           </View>
         </View>
 
@@ -137,36 +286,62 @@ export default function ProfileScreen() {
           style={({ pressed }) => [
             styles.dedicationBtn,
             {
-              backgroundColor: colors.secondary,
-              borderColor: colors.primary + "40",
-              opacity: pressed ? 0.8 : 1,
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              opacity: pressed ? 0.85 : 1,
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.06,
+              shadowRadius: 8,
+              elevation: 2,
             },
           ]}
         >
           <View style={styles.dedicationContent}>
             <View style={styles.dedicationText}>
-              <Text style={[styles.dedicationTitle, { color: colors.primary }]}>إهداء المشروع</Text>
+              <Text style={[styles.dedicationTitle, { color: colors.primary }]}>{t.dedication}</Text>
               <Text style={[styles.dedicationDesc, { color: colors.mutedForeground }]}>
-                رحم الله محمد مسلم عبدعلي
+                {t.dedicationDesc}
               </Text>
             </View>
-            <View style={[styles.dedicationIcon, { backgroundColor: colors.primary + "20" }]}>
-              <Feather name="heart" size={20} color={colors.primary} />
-            </View>
+            <LinearGradient
+              colors={[colors.gradientStart, colors.gradientEnd]}
+              style={styles.dedicationIcon}
+            >
+              <Feather name="heart" size={18} color="#FFFFFF" />
+            </LinearGradient>
           </View>
         </Pressable>
 
-        <View style={[styles.aboutCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>عن التطبيق</Text>
-          <Text style={[styles.aboutText, { color: colors.mutedForeground }]}>
-            تطبيق القرآن الكريم والأذكار — مرافق روحاني يومي يجمع بين تلاوة القرآن وأذكار الصباح والمساء وأدعية السنة النبوية.
-          </Text>
+        <View
+          style={[
+            styles.aboutCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.04,
+              shadowRadius: 6,
+              elevation: 1,
+            },
+          ]}
+        >
+          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>{t.about}</Text>
+          <Text style={[styles.aboutText, { color: colors.mutedForeground }]}>{t.aboutText}</Text>
           <View style={[styles.versionRow, { borderTopColor: colors.border }]}>
-            <Text style={[styles.versionText, { color: colors.mutedForeground }]}>الإصدار 1.0</Text>
+            <Text style={[styles.versionText, { color: colors.mutedForeground }]}>{t.version}</Text>
             <View style={[styles.dot, { backgroundColor: colors.primary }]} />
           </View>
         </View>
       </ScrollView>
+
+      <AvatarModal
+        visible={avatarModalVisible}
+        current={avatar}
+        onSelect={handleAvatarSelect}
+        onClose={() => setAvatarModalVisible(false)}
+      />
     </View>
   );
 }
@@ -189,39 +364,51 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   profileCard: {
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: 24,
     padding: 24,
     alignItems: "center",
     gap: 12,
+    shadowColor: "#065F46",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  avatarTap: {
+    position: "relative",
   },
   avatarRing: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     borderWidth: 3,
+    borderColor: "rgba(255,255,255,0.5)",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
-  avatarInner: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
+  editBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(0,0,0,0.5)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  avatarEmoji: {
-    fontSize: 36,
-    fontWeight: "700",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
   },
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  userName: {
+  userNameWhite: {
     fontSize: 22,
     fontWeight: "700",
+    color: "#FFFFFF",
   },
   nameEditRow: {
     flexDirection: "row",
@@ -232,7 +419,7 @@ const styles = StyleSheet.create({
   },
   nameInput: {
     flex: 1,
-    fontSize: 18,
+    fontSize: 17,
     borderWidth: 1.5,
     borderRadius: 10,
     paddingHorizontal: 12,
@@ -242,13 +429,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.25)",
   },
   saveBtnText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
-  userLabel: {
+  bismillahWhite: {
     fontSize: 13,
+    color: "rgba(255,255,255,0.75)",
   },
   statsRow: {
     flexDirection: "row",
@@ -256,15 +446,14 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     padding: 16,
     alignItems: "center",
     gap: 6,
   },
-  statIcon: { marginBottom: 2 },
   statValue: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: "800",
   },
   statLabel: {
@@ -301,14 +490,19 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   settingDesc: {
-    fontSize: 13,
+    fontSize: 12,
   },
-  langBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+  langToggleRow: {
+    flexDirection: "row",
+    gap: 6,
   },
-  langText: {
+  langOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+  },
+  langOptionText: {
     fontSize: 13,
     fontWeight: "700",
   },
@@ -336,9 +530,9 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   dedicationIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -367,12 +561,6 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     width: "100%",
   },
-  versionText: {
-    fontSize: 12,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
+  versionText: { fontSize: 12 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
 });

@@ -1,6 +1,8 @@
 import { AZKAR_CATEGORIES } from "@/constants/azkar";
 import { useColors } from "@/hooks/useColors";
+import { useTranslations } from "@/hooks/useTranslations";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React from "react";
 import {
@@ -15,31 +17,28 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function AzkarScreen() {
   const colors = useColors();
+  const t = useTranslations();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { paddingTop: topPad + 12, borderBottomColor: colors.border, backgroundColor: colors.background },
-        ]}
+      <LinearGradient
+        colors={[colors.gradientStart, colors.gradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.gradientHeader, { paddingTop: topPad + 12 }]}
       >
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>
-          الأذكار والأدعية
-        </Text>
-        <Text style={[styles.headerSubtitle, { color: colors.mutedForeground }]}>
-          حصن المسلم اليومي
-        </Text>
-      </View>
+        <Text style={styles.headerTitleWhite}>{t.azkarTitle}</Text>
+        <Text style={styles.headerSubWhite}>{t.azkarTagline}</Text>
+      </LinearGradient>
 
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.banner, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
+        <View style={[styles.banner, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
           <Text style={[styles.bannerAyah, { color: colors.primary }]}>
             ﴿وَلَذِكْرُ اللَّهِ أَكْبَرُ﴾
           </Text>
@@ -54,33 +53,54 @@ export default function AzkarScreen() {
               key={cat.id}
               onPress={() => router.push(`/azkar/${cat.id}`)}
               style={({ pressed }) => [
-                styles.card,
+                styles.cardWrapper,
                 {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  opacity: pressed ? 0.85 : 1,
+                  opacity: pressed ? 0.88 : 1,
                   transform: [{ scale: pressed ? 0.97 : 1 }],
                 },
               ]}
             >
-              <View style={[styles.iconWrap, { backgroundColor: cat.color + "20" }]}>
-                <Feather name={cat.icon as any} size={28} color={cat.color} />
-              </View>
-              <Text style={[styles.cardTitle, { color: colors.foreground }]}>{cat.title}</Text>
-              <Text style={[styles.cardSubtitle, { color: colors.mutedForeground }]} numberOfLines={2}>
-                {cat.subtitle}
-              </Text>
-              <View style={[styles.countPill, { backgroundColor: colors.secondary }]}>
-                <Text style={[styles.countText, { color: colors.primary }]}>
-                  {cat.items.length} ذِكر
+              <LinearGradient
+                colors={[cat.color + "EE", cat.color + "99"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.card, { shadowColor: cat.color }]}
+              >
+                <View style={styles.cardIconRow}>
+                  <View style={[styles.iconWrap, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
+                    <Feather name={cat.icon as any} size={22} color="#FFFFFF" />
+                  </View>
+                  <View style={[styles.countPill, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
+                    <Text style={styles.countText}>{cat.items.length}</Text>
+                  </View>
+                </View>
+                <Text style={styles.cardTitle}>{cat.title}</Text>
+                <Text style={styles.cardSubtitle} numberOfLines={2}>
+                  {cat.subtitle}
                 </Text>
-              </View>
+              </LinearGradient>
             </Pressable>
           ))}
         </View>
 
-        <View style={[styles.hadithCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={[styles.hadithBar, { backgroundColor: colors.primary }]} />
+        <View
+          style={[
+            styles.hadithCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.07,
+              shadowRadius: 10,
+              elevation: 3,
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={[colors.gradientStart, colors.gradientEnd]}
+            style={styles.hadithBar}
+          />
           <View style={styles.hadithBody}>
             <Text style={[styles.hadithText, { color: colors.foreground }]}>
               «مَنْ قَالَ: لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ ـ مئة مرة في اليوم»
@@ -97,19 +117,20 @@ export default function AzkarScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
+  gradientHeader: {
     paddingHorizontal: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
+    paddingBottom: 18,
     gap: 4,
   },
-  headerTitle: {
+  headerTitleWhite: {
     fontSize: 26,
     fontWeight: "700",
+    color: "#FFFFFF",
     textAlign: "right",
   },
-  headerSubtitle: {
+  headerSubWhite: {
     fontSize: 14,
+    color: "rgba(255,255,255,0.75)",
     textAlign: "right",
   },
   content: {
@@ -118,12 +139,16 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   banner: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     paddingVertical: 20,
     paddingHorizontal: 20,
     alignItems: "center",
     gap: 6,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
   bannerAyah: {
     fontSize: 22,
@@ -140,30 +165,31 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 12,
   },
-  card: {
+  cardWrapper: {
     width: "47%",
-    borderRadius: 18,
-    borderWidth: 1,
+  },
+  card: {
+    borderRadius: 20,
     padding: 16,
     gap: 8,
     alignItems: "flex-end",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  cardIconRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
   },
   iconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-  },
-  cardTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    textAlign: "right",
-  },
-  cardSubtitle: {
-    fontSize: 12,
-    textAlign: "right",
-    lineHeight: 18,
   },
   countPill: {
     paddingHorizontal: 10,
@@ -171,11 +197,24 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   countText: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  cardTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    textAlign: "right",
+    color: "#FFFFFF",
+  },
+  cardSubtitle: {
+    fontSize: 11,
+    textAlign: "right",
+    lineHeight: 17,
+    color: "rgba(255,255,255,0.85)",
   },
   hadithCard: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     overflow: "hidden",
     flexDirection: "row",
