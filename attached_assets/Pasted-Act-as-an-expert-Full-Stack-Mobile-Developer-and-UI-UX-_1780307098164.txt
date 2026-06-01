@@ -1,0 +1,44 @@
+Act as an expert Full-Stack Mobile Developer and UI/UX Designer. Build a clean, modern, and spiritually uplifting Quran and Azkar application using React, Tailwind CSS, and Lucide React icons. The application should look like a premium production-grade hybrid app with smooth animations and responsive layouts.
+
+Color Palette & Theme:
+- Primary/Background: Pure Radiant White (#FFFFFF)
+- Accents & Branding: Deep Luxury Green (#064E3B or #047857)
+- Text: Crisp dark slate for high readability.
+- Must support a seamless Toggle between Light Mode and Dark Mode (where dark mode adapts to deep dark greens and soft whites).
+
+Follow these strict structural and layout guidelines:
+
+1. INITIAL SPLASH & DEDICATION SCREEN:
+- Upon opening the app for the very first time (or before entering the main dashboard), display a beautiful, centered, and spiritually serene dedication card.
+- Text to display (Centered, elegant typography):
+  "ثواب هذا المشروع يهدى الى المرحوم محمد مسلم عبدعلي كصدقة جارية الى يوم القيامة. يرحم الله امواتنا وامواتكم"
+- Below this text, design a highly stylized, premium, and beautiful calligraphy-style typography for the word: "(الفاتحة)".
+- At the bottom, place a prominent, elegant dynamic action button labeled "حسناً" (Okay/Proceed). Clicking this button must gracefully transition (fade-out) into the main application.
+
+2. NAVIGATION LAYOUT (Instagram-Style Bottom Bar):
+Implement a sticky bottom navigation bar with a modern floating feel, rounded corners, blur effects (glassmorphic), and premium active-state animations. The layout from right to left (for Arabic RTL) must be:
+- [Right Button]: Profile (الملف الشخصي)
+- [Center Button]: Quran (القرآن الكريم)
+- [Left Button]: Supplications & Azkar (الأدعية والأذكار)
+
+3. SCREEN DETAILS & FUNCTIONALITIES:
+
+- SCREEN A: Quran (القرآن الكريم) - The Core Hub
+  * Displays a grid or list of all 114 Surahs in their official chronological Quranic order.
+  * Each Surah item should show: Surah Number, Surah Name in beautiful Arabic script, Revelation Type (Meccan/Medinan), and Verse Count.
+  * Clicking on any Surah must open a dedicated clean reading view. The text must be highly legible, adjustable in size, and utilizing a proper clear Quranic font script, categorized by Ayahs.
+
+- SCREEN B: Azkar & Supplications (الأدعية والأذكار)
+  * A categorized dashboard containing cards for: Morning Azkar (أذكار الصباح), Evening Azkar (أذكار المساء), After Prayer, and general Islamic supplications.
+  * Inside each category, list the prayers with a "Counter Tap" feature (a digital Tasbih effect) where users can tap the card to decrement the required recitation count, accompanied by a subtle haptic/visual reward animation when completed.
+
+- SCREEN C: Profile & Settings (الملف الشخصي)
+  * User profile customization section: Avatar upload/selection, Name input, and Language selection.
+  * App Settings: A prominent, sleek toggle switcher for Light/Dark Mode.
+  * Include a dedicated persistent section linking back to the "Project Dedication / الفاتحة" screen so users can re-read it anytime.
+
+4. ENGAGEMENT & RETENTION UI MECHANISMS:
+- Add a "Daily Progress Bar" or a subtle "Streak Tracker" on top of screens to visually encourage users to read daily.
+- Use micro-interactions: smooth transitions between screens, soft glows on interactive icons, and clean card hover/tap effects to make the reading experience highly engaging and modern.
+
+Please implement this with clean modular components, localized in Arabic (RTL support), and make the code immediately production-ready.
