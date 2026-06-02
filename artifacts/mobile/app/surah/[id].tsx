@@ -86,11 +86,6 @@ async function fetchSurahCached(id: number): Promise<SurahData> {
 export const RECITERS: Reciter[] = [
   { id: "ar.alafasy", nameAr: "مشاري العفاسي", name: "Mishary Alafasy" },
   {
-    id: "ar.abdulbasitmurattal",
-    nameAr: "عبد الباسط مرتل",
-    name: "Abdul Basit Murattal",
-  },
-  {
     id: "ar.husary",
     nameAr: "محمود خليل الحصري",
     name: "Mahmoud Al-Husary",

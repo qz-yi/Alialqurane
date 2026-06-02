@@ -1,0 +1,28 @@
+Act as an expert React Native, Expo, and TypeScript developer. We need to apply 3 critical fixes to our Quran application based on testing results. Follow these instructions exactly:
+
+---
+
+### 1. FIX THE DEDICATION SCREEN IMAGE PATH (CRITICAL)
+- **The Issue:** Look at `1000072035.jpg`. The app is currently displaying a generic green Quran icon instead of the picture of the deceased. 
+- **The Context:** Based on `1000072036.jpg` and `1000072037.jpg`, the image file `mohammed.jpg` is located directly in the root directory of the workspace (`./mohammed.jpg`), NOT inside the assets folder.
+- **The Fix:** Update the Image source on the Dedication/Thawab screen to load the file directly from the root using the correct relative path from that component, or move `mohammed.jpg` to the correct folder and reference it properly so it renders the portrait photo beautifully in the top circular container.
+
+---
+
+### 2. CALIBRATE THE QIBLA COMPASS ACCURATELY
+- **The Issue:** The current green Qibla arrow is moving randomly and does not point to the actual Kaaba direction accurately.
+- **The Fix:** Recalibrate the compass math inside the Qibla screen. The calculation MUST dynamically subtract the device's true heading (from `Magnetometer`) from the calculated Qibla bearing based on the user's current GPS location.
+- **Heading Reference:** Ensure the app utilizes the top/front header of the phone as the pointer direction vector. Use the standard formula:
+  `const qiblaDirection = qiblaBearing - trueHeading;`
+  Apply a smooth rotation animation (`Animated` from react-native) to the needle so it locks onto the Qibla precisely when the top of the phone faces Mecca.
+
+---
+
+### 3. REMOVE ABDUL BASIT RECITER & STREAMLINE THE PLAYER
+- **The Issue:** The "Abdul Basit Murattal" stream is causing a playback lock/freeze condition when switched.
+- **The Fix:** Completely remove "Abdul Basit" from the reciters array/state list for now. Keep only the other two working reciters (Mishary Alafasy and Al-Husary) to ensure a stable, bug-free audio experience.
+- Ensure that the audio player component triggers full state reset and proper unloading of the `expo-av` instance during unmount or transition.
+
+---
+
+Execute these hotfixes immediately. Verify file paths carefully and ensure the offline text systems (Surahs, Adhkar, Duas) remain completely untouched and functional.

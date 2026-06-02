@@ -105,9 +105,11 @@ export default function QiblaScreen() {
 
       Magnetometer.setUpdateInterval(80);
       sub = Magnetometer.addListener(({ x, y }) => {
-        let angle = Math.atan2(y, x) * (180 / Math.PI);
-        angle = (angle + 360) % 360;
-        setDeviceHeading(angle);
+        // Standard compass heading: 0° = North, 90° = East (clockwise)
+        // atan2(x, y) gives North-referenced heading for portrait phone
+        let heading = Math.atan2(x, y) * (180 / Math.PI);
+        if (heading < 0) heading += 360;
+        setDeviceHeading(heading);
       });
     })();
 
