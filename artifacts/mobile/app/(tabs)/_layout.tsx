@@ -23,13 +23,13 @@ function NativeTabLayout() {
         <Icon sf={{ default: "book", selected: "book.fill" }} />
         <Label>{t.quranTab}</Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="prayers">
+        <Icon sf={{ default: "moon.zzz", selected: "moon.zzz.fill" }} />
+        <Label>{t.prayersTab}</Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="azkar">
         <Icon sf={{ default: "moon.stars", selected: "moon.stars.fill" }} />
         <Label>{t.azkarTab}</Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="learn">
-        <Icon sf={{ default: "graduationcap", selected: "graduationcap.fill" }} />
-        <Label>{t.learnTab}</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="qibla">
         <Icon sf={{ default: "location.north.circle", selected: "location.north.circle.fill" }} />
@@ -104,6 +104,18 @@ function ClassicTabLayout() {
               <SymbolView name="book" tintColor={color} size={22} />
             ) : (
               <Feather name="book-open" size={21} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="prayers"
+        options={{
+          title: t.prayersTab,
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
+              <SymbolView name="moon.zzz" tintColor={color} size={22} />
+            ) : (
+              <Feather name="clock" size={21} color={color} />
             ),
         }}
       />

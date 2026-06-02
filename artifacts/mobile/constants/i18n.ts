@@ -3,6 +3,7 @@ export const TRANSLATIONS = {
     quranTab: "القرآن",
     azkarTab: "الأذكار",
     profileTab: "الملف",
+    prayersTab: "الصلاة",
     quranTitle: "القرآن الكريم",
     azkarTitle: "الأذكار والأدعية",
     azkarTagline: "حصن المسلم اليومي",
@@ -51,11 +52,13 @@ export const TRANSLATIONS = {
     learnTitle: "تعلم القرآن",
     learnSubtitle: "أحكام التلاوة والتجويد",
     tapExpand: "اضغط للتفاصيل",
+    prayersTitle: "مواقيت الصلاة",
   },
   en: {
     quranTab: "Quran",
     azkarTab: "Azkar",
     profileTab: "Profile",
+    prayersTab: "Prayers",
     quranTitle: "Holy Quran",
     azkarTitle: "Azkar & Duas",
     azkarTagline: "Daily Muslim Companion",
@@ -104,6 +107,7 @@ export const TRANSLATIONS = {
     learnTitle: "Learn Quran",
     learnSubtitle: "Tajweed Rules (أحكام التجويد)",
     tapExpand: "Tap to expand",
+    prayersTitle: "Prayer Times",
   },
 } as const;
 

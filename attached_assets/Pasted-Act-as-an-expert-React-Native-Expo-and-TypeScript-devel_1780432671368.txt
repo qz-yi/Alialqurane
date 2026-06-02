@@ -1,0 +1,37 @@
+Act as an expert React Native, Expo, and TypeScript developer. We need to add a highly critical, 100% OFFLINE feature: **Prayer Times & Adhan Notifications (أوقات الصلاة والأذان)**. 
+
+Follow these precise requirements to build this section perfectly:
+
+---
+
+### 1. OFFLINE PRAYER TIMES CALCULATION LOGIC
+- **No External APIs:** The calculation must be done entirely offline on the device.
+- **Library Selection:** Install a lightweight, reliable mathematical prayer times library via pnpm (such as `adhan` by Batoul Apps or a similar pure-JS mathematical calculator).
+- **Required User Configurations (State Management):**
+  1. **Country & City Selection:** Provide a local predefined JSON list of countries and major cities (especially all Iraqi governorates like Babil/Hilla, Baghdad, Najaf, etc.) to fetch coordinates offline, OR allow fetching current GPS coordinates.
+  2. **Calculation Method / Madhab (المذهب وطريقة الحساب):** Provide a settings toggle for calculation methods to support all users accurately:
+     - *Jafari / Shia (مذهب جعفري):* Uses Ithna Ashari (University of Tehran) parameters (Fajr: 16°, Isha: 14°).
+     - *Sunni (مذهب سني):* Provide options like Egyptian General Authority of Survey, Umm al-Qura (Makkah), or Islamic Society of North America (ISNA).
+     - *Asr Calculation Madhab:* Toggle between Standard (Shafi'i, Maliki, Hanbali) and Hanafi.
+
+---
+
+### 2. UI DESIGN (شاشة مواقيت الصلاة)
+- Create a beautiful, serene Islamic dashboard screen titled **"مواقيت الصلاة"**.
+- Display the current date (Hijri & Gregorian) at the top.
+- Show the **Next Prayer** countdown timer (e.g., "الآن صلاة الظهر - المتبقي لصلاة العصر: 01:45").
+- Render a clean vertical list or grid for the 5 daily prayers + Imsak/Sunrise:
+  *(الفجر، الشروق، الظهر، العصر، المغرب، العشاء)*.
+- Highlight the upcoming/current prayer row with a soft golden or green emerald background.
+
+---
+
+### 3. OFFLINE ADHAN NOTIFICATIONS (خاصية الأذان والاشعارات)
+- **Local Scheduling:** Use `expo-notifications` to schedule local notifications for each prayer time.
+- **Audio Support:** When the prayer time arrives, trigger a push notification that plays a beautiful, crisp Adhan audio file stored completely locally within the app assets (`assets/audio/adhan.mp3`).
+- **User Control:** Next to each prayer time in the list, add a small toggle switch (bell icon) allowing the user to turn alarms ON/OFF for that specific prayer (e.g., enable Adhan for Fajr and Maghrib, but silent for Asr).
+- Handle background notification channels properly for Android to ensure the sound plays even when the phone screen is locked.
+
+---
+
+Execute this implementation step-by-step. Start by setting up the math library and state management for location/Madhab, design the UI, and then integrate the local notifications system. Keep the code optimized and offline-first.
