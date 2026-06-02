@@ -1,0 +1,39 @@
+Act as an expert React Native and mathematical developer. The Qibla compass inside the app is completely inaccurate (it points North-East, while the correct Qibla direction in Iraq/Babil should be towards the South-West, roughly 215 degrees). You must completely rewrite the heading and bearing calculation logic using standard global compass standards.
+
+Apply the following exact mathematical and logical fixes to the Compass component:
+
+---
+
+### 1. CORRECT QIBLA BEARING CALCULATION (Haversine/Spherical Trigonometry)
+- Do NOT use hardcoded or random bearing offsets. Use the exact coordinates of the Kaaba: 
+  - `const KAABA_LAT = 21.4225241;`
+  - `const KAABA_LNG = 39.8261818;`
+- Calculate the Great-Circle Bearing from the user's current GPS location (`lat1`, `lng1`) to the Kaaba (`lat2`, `lng2`) using this exact formula in radians, then convert it to degrees:
+```typescript
+  const dLng = (KAABA_LNG - lng1) * (Math.PI / 180);
+  const lat1Rad = lat1 * (Math.PI / 180);
+  const lat2Rad = KAABA_LAT * (Math.PI / 180);
+
+  const y = Math.sin(dLng) * Math.cos(lat2Rad);
+  const x = Math.cos(lat1Rad) * Math.sin(lat2Rad) - Math.sin(lat1Rad) * Math.cos(lat2Rad) * Math.cos(dLng);
+  
+  // Calculate bearing and normalize to 0-360 degrees
+  let qiblaBearing = Math.atan2(y, x) * (180 / Math.PI);
+  qiblaBearing = (qiblaBearing + 360) % 360;
+
+2. REAL-TIME COMPASS NEEDLE ROTATION LOGIC
+Listen to the Magnetometer.addListener from expo-sensors.
+Extract the heading in degrees from the magnetic sensor vector (x, y):
+  let angle = Math.atan2(data.y, data.x) * (180 / Math.PI);
+  // Match standard phone orientation (Top of the screen as reference pointer)
+  let trueHeading = _degree(angle); 
+
+The Critical Rotation Formula: To make the green arrow point accurately to Mecca regardless of how the user rotates the phone, the needle component's rotation style MUST be:
+  const needleRotation = (qiblaBearing - trueHeading + 360) % 360;
+Apply a smooth animation or low-pass filter to the sensor data to prevent the needle from flickering or jumping randomly.
+3. SENSOR & PERMISSION VALIDATION
+Ensure the app explicitly checks if the device supports a Magnetometer sensor. If not, show a clean message ("هذا الجهاز لا يدعم مستشعر البوصلة").
+Ensure Location.requestForegroundPermissionsAsync() is acquired before reading coordinates.
+Refactor the compass file now with these exact formulas to ensure it matches global physical compass configurations perfectly
+
+
