@@ -1,0 +1,1 @@
+- [Expo mobile app — dark mode & audio](expo-mobile-lessons.md) — key pitfalls for this project's RN/Expo setup

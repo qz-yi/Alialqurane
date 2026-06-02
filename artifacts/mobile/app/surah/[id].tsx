@@ -1,11 +1,15 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import AudioPlayer, { type Reciter } from "@/components/AudioPlayer";
 import { SURAHS } from "@/constants/surahs";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
+import { getGlobalAyahNumber } from "@/utils/ayahNumbers";
 import { Feather } from "@expo/vector-icons";
+import { Audio, type AVPlaybackStatus } from "expo-av";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -26,14 +30,43 @@ interface Ayah {
 interface SurahData {
   ayahs: Ayah[];
   name: string;
+  numberOfAyahs: number;
 }
 
-async function fetchSurah(id: number): Promise<SurahData> {
+const CACHE_VERSION = "v2";
+
+async function fetchSurahCached(id: number): Promise<SurahData> {
+  const cacheKey = `quran_surah_${CACHE_VERSION}_${id}`;
+  try {
+    const cached = await AsyncStorage.getItem(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch (_e) {}
+
   const res = await fetch(`https://api.alquran.cloud/v1/surah/${id}`);
-  if (!res.ok) throw new Error("network error");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
-  return json.data;
+  const data: SurahData = json.data;
+
+  try {
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
+  } catch (_e) {}
+
+  return data;
 }
+
+export const RECITERS: Reciter[] = [
+  { id: "ar.alafasy", nameAr: "مشاري العفاسي", name: "Mishary Alafasy" },
+  {
+    id: "ar.abdulbasitmurattal",
+    nameAr: "عبد الباسط مرتل",
+    name: "Abdul Basit Murattal",
+  },
+  {
+    id: "ar.husary",
+    nameAr: "محمود خليل الحصري",
+    name: "Mahmoud Al-Husary",
+  },
+];
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 function toArabicIndic(n: number): string {
@@ -53,17 +86,156 @@ export default function SurahScreen() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["surah", surahId],
-    queryFn: () => fetchSurah(surahId),
-    staleTime: 1000 * 60 * 30,
+    queryFn: () => fetchSurahCached(surahId),
+    staleTime: Infinity,
     retry: 2,
   });
 
+  // ── Audio state ────────────────────────────────────────────────────────────
+  const [currentAyah, setCurrentAyah] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isAudioLoading, setIsAudioLoading] = useState(false);
+  const [reciterIndex, setReciterIndex] = useState(0);
+
+  const soundRef = useRef<Audio.Sound | null>(null);
+  const currentAyahRef = useRef<number | null>(null);
+  const reciterIndexRef = useRef(0);
+  const dataRef = useRef<SurahData | null>(null);
+  const statusCallbackRef = useRef<((s: AVPlaybackStatus) => void) | null>(null);
+
+  useEffect(() => { dataRef.current = data ?? null; }, [data]);
+  useEffect(() => { reciterIndexRef.current = reciterIndex; }, [reciterIndex]);
+
   useEffect(() => {
-    recordRead();
+    Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+    return () => {
+      soundRef.current?.stopAsync().catch(() => {});
+      soundRef.current?.unloadAsync().catch(() => {});
+    };
   }, []);
 
+  useEffect(() => { recordRead(); }, []);
+
+  const onPlaybackStatusUpdate = useCallback((status: AVPlaybackStatus) => {
+    statusCallbackRef.current?.(status);
+  }, []);
+
+  const stopSound = useCallback(async () => {
+    if (soundRef.current) {
+      try {
+        await soundRef.current.stopAsync();
+        await soundRef.current.unloadAsync();
+      } catch (_e) {}
+      soundRef.current = null;
+    }
+  }, []);
+
+  const playAyah = useCallback(
+    async (ayahNum: number) => {
+      setIsAudioLoading(true);
+      await stopSound();
+
+      const globalNum = getGlobalAyahNumber(surahId, ayahNum);
+      const reciterId = RECITERS[reciterIndexRef.current].id;
+      const url = `https://cdn.islamic.network/quran/audio/128/${reciterId}/${globalNum}.mp3`;
+
+      try {
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: url },
+          { shouldPlay: true },
+          onPlaybackStatusUpdate
+        );
+        soundRef.current = sound;
+        currentAyahRef.current = ayahNum;
+        setCurrentAyah(ayahNum);
+        setIsPlaying(true);
+      } catch (_e) {
+        setIsPlaying(false);
+        currentAyahRef.current = null;
+        setCurrentAyah(null);
+      } finally {
+        setIsAudioLoading(false);
+      }
+    },
+    [surahId, stopSound, onPlaybackStatusUpdate]
+  );
+
+  useEffect(() => {
+    statusCallbackRef.current = (status: AVPlaybackStatus) => {
+      if (!status.isLoaded) return;
+      setIsPlaying(status.isPlaying);
+      if (status.didJustFinish) {
+        const next = (currentAyahRef.current ?? 0) + 1;
+        const d = dataRef.current;
+        if (d && next <= d.ayahs.length) {
+          playAyah(next);
+        } else {
+          currentAyahRef.current = null;
+          setCurrentAyah(null);
+          setIsPlaying(false);
+        }
+      }
+    };
+  }, [playAyah]);
+
+  const handleAyahTap = useCallback(
+    async (ayahNum: number) => {
+      if (currentAyah === ayahNum) {
+        if (isPlaying) {
+          await soundRef.current?.pauseAsync().catch(() => {});
+          setIsPlaying(false);
+        } else {
+          await soundRef.current?.playAsync().catch(() => {});
+          setIsPlaying(true);
+        }
+      } else {
+        await playAyah(ayahNum);
+      }
+    },
+    [currentAyah, isPlaying, playAyah]
+  );
+
+  const handlePlayPause = useCallback(async () => {
+    if (currentAyah === null) return;
+    if (isPlaying) {
+      await soundRef.current?.pauseAsync().catch(() => {});
+      setIsPlaying(false);
+    } else if (soundRef.current) {
+      await soundRef.current.playAsync().catch(() => {});
+      setIsPlaying(true);
+    } else {
+      await playAyah(currentAyah);
+    }
+  }, [currentAyah, isPlaying, playAyah]);
+
+  const handlePrev = useCallback(() => {
+    if (currentAyah && currentAyah > 1) playAyah(currentAyah - 1);
+  }, [currentAyah, playAyah]);
+
+  const handleNext = useCallback(() => {
+    if (currentAyah && data && currentAyah < data.ayahs.length) {
+      playAyah(currentAyah + 1);
+    }
+  }, [currentAyah, data, playAyah]);
+
+  const handleClose = useCallback(async () => {
+    await stopSound();
+    setCurrentAyah(null);
+    currentAyahRef.current = null;
+    setIsPlaying(false);
+  }, [stopSound]);
+
+  const handleCycleReciter = useCallback(async () => {
+    const next = (reciterIndexRef.current + 1) % RECITERS.length;
+    setReciterIndex(next);
+    if (currentAyah !== null) {
+      setTimeout(() => playAyah(currentAyah), 50);
+    }
+  }, [currentAyah, playAyah]);
+
+  // ── Layout ─────────────────────────────────────────────────────────────────
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const showBismillah = surahId !== 9;
+  const showBismillah = surahId !== 9 && surahId !== 1;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -74,7 +246,7 @@ export default function SurahScreen() {
         style={[styles.gradientHeader, { paddingTop: topPad + 8 }]}
       >
         <View style={styles.headerRow}>
-          <View style={styles.headerLeft}>
+          <View style={styles.headerSide}>
             <Pressable
               onPress={() => router.back()}
               style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.7 : 1 }]}
@@ -90,22 +262,16 @@ export default function SurahScreen() {
             </Text>
           </View>
 
-          <View style={styles.headerRight}>
+          <View style={styles.headerSide}>
             <Pressable
               onPress={increaseFontSize}
-              style={({ pressed }) => [
-                styles.fontBtn,
-                { backgroundColor: "rgba(255,255,255,0.2)", opacity: pressed ? 0.7 : 1 },
-              ]}
+              style={[styles.fontBtn, { backgroundColor: "rgba(255,255,255,0.2)" }]}
             >
               <Text style={styles.fontBtnText}>{t.fontBigger}</Text>
             </Pressable>
             <Pressable
               onPress={decreaseFontSize}
-              style={({ pressed }) => [
-                styles.fontBtn,
-                { backgroundColor: "rgba(255,255,255,0.2)", opacity: pressed ? 0.7 : 1 },
-              ]}
+              style={[styles.fontBtn, { backgroundColor: "rgba(255,255,255,0.2)" }]}
             >
               <Text style={styles.fontBtnText}>{t.fontSmaller}</Text>
             </Pressable>
@@ -116,16 +282,14 @@ export default function SurahScreen() {
       {isLoading && (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>
-            {t.loading}
-          </Text>
+          <Text style={[styles.statusText, { color: colors.mutedForeground }]}>{t.loading}</Text>
         </View>
       )}
 
       {isError && (
         <View style={styles.center}>
           <Feather name="wifi-off" size={40} color={colors.mutedForeground} />
-          <Text style={[styles.errorText, { color: colors.mutedForeground }]}>{t.errorLoad}</Text>
+          <Text style={[styles.statusText, { color: colors.mutedForeground }]}>{t.errorLoad}</Text>
           <Pressable
             onPress={() => refetch()}
             style={[styles.retryBtn, { backgroundColor: colors.primary }]}
@@ -137,55 +301,116 @@ export default function SurahScreen() {
 
       {data && !isLoading && (
         <ScrollView
-          contentContainerStyle={[styles.ayahContainer, { paddingBottom: insets.bottom + 100 }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingBottom:
+                currentAyah !== null
+                  ? insets.bottom + 130
+                  : insets.bottom + 40,
+            },
+          ]}
           showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior="automatic"
         >
+          {/* Bismillah */}
           {showBismillah && (
-            <View style={[styles.bismillahCard, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
-              <Text style={[styles.bismillahText, { color: colors.primary, fontSize: fontSize + 2 }]}>
+            <View
+              style={[
+                styles.bismillahCard,
+                { backgroundColor: colors.secondary, borderColor: colors.border },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.bismillahText,
+                  { color: colors.primary, fontSize: fontSize + 2, lineHeight: (fontSize + 2) * 1.9 },
+                ]}
+              >
                 بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ
               </Text>
             </View>
           )}
 
-          <View
-            style={[
-              styles.paragraphCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                shadowColor: colors.primary,
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.06,
-                shadowRadius: 12,
-                elevation: 3,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.quranParagraph,
-                {
-                  fontSize,
-                  lineHeight: fontSize * 2.1,
-                  color: colors.foreground,
-                  textAlign: "justify",
-                },
-              ]}
-              writingDirection="rtl"
-            >
-              {data.ayahs.map((ayah) => (
-                <React.Fragment key={ayah.numberInSurah}>
-                  <Text style={{ color: colors.foreground }}>{ayah.text}</Text>
-                  <Text style={{ color: colors.primary, fontSize: fontSize - 4, fontWeight: "700" }}>
-                    {" "}﴿{toArabicIndic(ayah.numberInSurah)}﴾{" "}
+          {/* Ayah blocks */}
+          {data.ayahs.map((ayah, idx) => {
+            const isActive = currentAyah === ayah.numberInSurah;
+            const isOdd = idx % 2 === 0;
+            return (
+              <React.Fragment key={ayah.numberInSurah}>
+                <Pressable
+                  onPress={() => handleAyahTap(ayah.numberInSurah)}
+                  style={({ pressed }) => [
+                    styles.ayahBlock,
+                    {
+                      backgroundColor: isActive
+                        ? colors.secondary
+                        : isOdd
+                        ? colors.card
+                        : colors.background,
+                      borderColor: isActive
+                        ? colors.primary + "50"
+                        : "transparent",
+                      opacity: pressed ? 0.85 : 1,
+                    },
+                  ]}
+                >
+                  {/* Inline text — verse marker embedded at the end, matching Mushaf layout */}
+                  <Text
+                    style={[
+                      styles.ayahText,
+                      {
+                        fontSize,
+                        lineHeight: fontSize * 2.1,
+                        color: isActive ? colors.primary : colors.foreground,
+                      },
+                    ]}
+                    textBreakStrategy="balanced"
+                    writingDirection="rtl"
+                  >
+                    {ayah.text}
+                    <Text
+                      style={{
+                        color: isActive ? colors.primary : colors.streakGold,
+                        fontSize: fontSize * 0.72,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {"  "}﴾{toArabicIndic(ayah.numberInSurah)}﴿
+                    </Text>
                   </Text>
-                </React.Fragment>
-              ))}
-            </Text>
-          </View>
+
+                  {/* Playing state label */}
+                  {isActive && (
+                    <View style={styles.playingRow}>
+                      <Text style={[styles.playingLabel, { color: colors.primary }]}>
+                        {isPlaying ? "▶ يُتلى الآن" : "⏸ متوقف · اضغط للاستئناف"}
+                      </Text>
+                    </View>
+                  )}
+                </Pressable>
+
+                <View style={[styles.separator, { backgroundColor: colors.border }]} />
+              </React.Fragment>
+            );
+          })}
         </ScrollView>
+      )}
+
+      {/* Audio Player */}
+      {currentAyah !== null && (
+        <AudioPlayer
+          currentAyah={currentAyah}
+          totalAyahs={data?.ayahs.length ?? 0}
+          isPlaying={isPlaying}
+          isLoading={isAudioLoading}
+          reciter={RECITERS[reciterIndex]}
+          onPlayPause={handlePlayPause}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onClose={handleClose}
+          onCycleReciter={handleCycleReciter}
+          bottomOffset={insets.bottom}
+        />
       )}
     </View>
   );
@@ -200,17 +425,17 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
   },
-  headerLeft: { width: 40 },
+  headerSide: {
+    width: 72,
+    flexDirection: "row",
+    gap: 6,
+    alignItems: "center",
+  },
   headerCenter: {
     flex: 1,
     alignItems: "center",
     gap: 3,
-  },
-  headerRight: {
-    flexDirection: "row",
-    gap: 6,
   },
   backBtn: { padding: 4 },
   headerArabicWhite: {
@@ -225,14 +450,14 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   fontBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
   fontBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "700",
     color: "#FFFFFF",
   },
@@ -243,42 +468,52 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 32,
   },
-  loadingText: { fontSize: 16 },
-  errorText: { fontSize: 16, textAlign: "center" },
+  statusText: { fontSize: 16, textAlign: "center" },
   retryBtn: {
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 20,
   },
-  retryText: {
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  ayahContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 12,
+  retryText: { fontSize: 16, fontWeight: "600" },
+  scrollContent: {
+    paddingTop: 8,
   },
   bismillahCard: {
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 0,
+    borderBottomWidth: 1,
     paddingVertical: 20,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     alignItems: "center",
+    marginBottom: 4,
   },
   bismillahText: {
     fontWeight: "600",
     textAlign: "center",
-    lineHeight: 44,
   },
-  paragraphCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 20,
+  ayahBlock: {
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    borderWidth: 1.5,
+    borderRadius: 0,
   },
-  quranParagraph: {
-    fontWeight: "400",
+  ayahText: {
+    textAlign: "right",
     writingDirection: "rtl",
+    fontWeight: "400",
     letterSpacing: 0.3,
+  },
+  playingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    marginTop: 6,
+  },
+  playingLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  separator: {
+    height: 1,
+    opacity: 0.35,
   },
 });

@@ -1,0 +1,50 @@
+Act as an expert React Native, Expo, and TypeScript developer. We are upgrading an Islamic Quran & Azkar application to look professional, highly optimized, and function ENTIRELY OFFLINE. Review the current code architecture and apply the following comprehensive upgrades exactly as specified:
+
+---
+
+### 1. OFFLINE ARCHITECTURE REQUIREMENTS (CRITICAL)
+- The application MUST function 100% offline without requiring any internet connection.
+- DATA: All Quranic surahs, ayahs, text, and translations must be read locally. If not already local, refactor the app to read from a local JSON database bundled within the app assets.
+- AUDIO: Implement local or highly cached audio handling. Since full Quran audio is too large for a standard APK bundles, configure `expo-av` to support a local fallback mechanism, or clear asset bundling for key short surahs/Duas, and implement aggressive local disk caching for any streamed audio so it is only downloaded ONCE and works offline permanently after the first play.
+
+---
+
+### 2. DEDICATION SCREEN UPGRADE (Image Customization)
+- Locate the "Thawab / Dedication" screen (Refer to the entry/splash component with the text "ثواب هذا المشروع يهدى إلى المرحوم محمد مسلم عبدعلي").
+- REMOVE the generic star icon inside the top circular view.
+- REPLACE it with a local Image component rendering the picture of the deceased.
+- Source Path: Use `require('./assets/images/mohammed.jpg')`.
+- Styling: Ensure the image is perfectly centered, wrapped in a rigid circular container with a subtle primary green border, matching a high-end memorial app style:
+  `{ width: 110, height: 110, borderRadius: 55, borderWidth: 2, borderColor: '#2E6F40', resizeMode: 'cover' }`
+
+---
+
+### 3. QURAN TEXT TYPOGRAPHY & LAYOUT REFACTOR
+- Current Issue: Ayahs are rendered in separated static vertical rows with raw text brackets like `{1}`, `{2}`, making it look un-Islamic and hard to read.
+- Refactor the Surah detail view to display the Quranic text as a SINGLE, CONTINUOUS, JUSTIFIED paragraph (Justified Text Layout), exactly like a real physical Mushaf page.
+- Typography: Integrate an elegant local Uthmanic font (e.g., Uthmanic Hafs). Update `app.json` and use `expo-font` to load it dynamically. 
+- Ayah Markers: Remove the crude `{x}` text styling. Replace it with a decorative custom component or a beautiful Unicode Ayah End Symbol (e.g., ۝ or ۞) enclosing the Ayah number elegantly inline within the text flow.
+- Ensure the text supports proper `writingDirection: 'rtl'`, line height adjustment for diacritics (Tashkeel), and safe padding across all device screens.
+
+---
+
+### 4. AUDIO PLAYER & RECITER MANAGEMENT
+- Install and configure `expo-av` using pnpm.
+- Implement an audio control bar at the bottom of the screen (Bottom Audio Player Sheet) that displays: Current Reciter Name, Play/Pause toggle button, and a Progress bar.
+- Reciter Selection: Provide a local selection menu allowing users to switch between famous reciters (e.g., Abdul Basit Abdul Samad, Mohammad Siddiq Al-Minshawi, Maytham Al-Tamar).
+- Playback Logic:
+  1. Single Ayah Playback: Tapping on any specific Ayah highlights it visually and plays its audio.
+  2. Continuous Surah Playback: Autoplay the entire Surah sequentially, moving automatically from one Ayah to the next.
+
+---
+
+### 5. ACCURATE QIBLA COMPASS COMPONENT
+- Create a dedicated "Qibla Compass" screen within the app.
+- Install and integrate `expo-sensors` (specifically `Magnetometer`) and `expo-location`.
+- Request location permissions cleanly on mount. Fetch the user's current GPS coordinates to calculate the exact Qibla angle relative to the Kaaba coordinates (21.4225° N, 39.8262° E).
+- Use the device's magnetometer sensor data to dynamically rotate an elegant UI compass needle pointing accurately towards the Qibla, filtering out sensor noise with smooth animations.
+
+---
+
+### EXECUTION STEP:
+Please modify the `package.json`, install any required packages via `pnpm`, and refactor the components carefully without breaking existing features. Maintain a cohesive, clean Islamic UI theme using deep emerald greens (`#2E6F40`), off-whites, and crisp typography. Let's do this step-by-step.

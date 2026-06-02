@@ -1,6 +1,7 @@
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import * as Haptics from "expo-haptics";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useRef } from "react";
 import {
@@ -50,7 +51,11 @@ export default function SplashScreen() {
     <Animated.View
       style={[
         styles.container,
-        { backgroundColor: colors.background, opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
+        {
+          backgroundColor: colors.background,
+          opacity: fadeAnim,
+          transform: [{ scale: scaleAnim }],
+        },
       ]}
     >
       <ScrollView
@@ -61,10 +66,14 @@ export default function SplashScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topSection}>
-          <View style={[styles.ornamentRing, { borderColor: colors.primary + "40" }]}>
-            <View style={[styles.ornamentInner, { backgroundColor: colors.secondary }]}>
-              <Text style={[styles.ornamentStar, { color: colors.primary }]}>✦</Text>
-            </View>
+          <View style={[styles.photoFrame, { borderColor: colors.primary }]}>
+            <Image
+              source={require("@/assets/images/mohammed.jpg")}
+              style={styles.photo}
+              contentFit="cover"
+              transition={400}
+              placeholder={{ color: colors.secondary }}
+            />
           </View>
 
           <Text style={[styles.bismillah, { color: colors.primary }]}>
@@ -72,7 +81,16 @@ export default function SplashScreen() {
           </Text>
         </View>
 
-        <View style={[styles.cardContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.cardContainer,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              shadowColor: colors.primary,
+            },
+          ]}
+        >
           <View style={[styles.greenBar, { backgroundColor: colors.primary }]} />
 
           <View style={styles.dedicationBody}>
@@ -97,7 +115,15 @@ export default function SplashScreen() {
           </View>
         </View>
 
-        <View style={[styles.fatihaCard, { backgroundColor: colors.secondary, borderColor: colors.primary + "30" }]}>
+        <View
+          style={[
+            styles.fatihaCard,
+            {
+              backgroundColor: colors.secondary,
+              borderColor: colors.primary + "30",
+            },
+          ]}
+        >
           <Text style={[styles.fatihaLabel, { color: colors.mutedForeground }]}>
             اقرأ
           </Text>
@@ -146,23 +172,24 @@ const styles = StyleSheet.create({
     gap: 16,
     width: "100%",
   },
-  ornamentRing: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 2,
+  photoFrame: {
+    width: 114,
+    height: 114,
+    borderRadius: 57,
+    borderWidth: 2.5,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#065F46",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  ornamentInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ornamentStar: {
-    fontSize: 24,
+  photo: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
   },
   bismillah: {
     fontSize: 20,
@@ -176,6 +203,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     overflow: "hidden",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    elevation: 4,
   },
   greenBar: {
     height: 4,
@@ -223,7 +254,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 2,
     fontWeight: "500",
-    textTransform: "uppercase",
   },
   fatihaTitle: {
     fontSize: 56,
