@@ -20,54 +20,45 @@ import Svg, {
   G,
   Defs,
   RadialGradient,
+  LinearGradient as SvgLinearGradient,
   Stop,
+  Ellipse,
 } from "react-native-svg";
 
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
 
-// ── Exact Kaaba coordinates ────────────────────────────────────────────────
 const KAABA_LAT = 21.4225241;
 const KAABA_LNG = 39.8261818;
 
-// ── Compass size ───────────────────────────────────────────────────────────
-const COMPASS_SIZE = 280;
+const COMPASS_SIZE = 300;
 const R = COMPASS_SIZE / 2;
-const TICK_COUNT = 72;
 
-// ── Low-pass filter coefficient (0 = frozen, 1 = raw) ─────────────────────
-const LPF_ALPHA = 0.15;
+// Low-pass filter — smooths sensor noise (0 = frozen, 1 = raw)
+const LPF_ALPHA = 0.12;
 
-// ── Normalize any angle to 0–360 ──────────────────────────────────────────
 function _degree(angle: number): number {
   return (angle + 360) % 360;
 }
 
-/**
- * Great-Circle bearing from (lat1, lng1) to the Kaaba.
- * Standard spherical-trigonometry formula — matches user's specification exactly.
- * Returns degrees, 0 = North, 90 = East, 180 = South, 270 = West (clockwise).
- */
 function calculateQiblaBearing(lat1: number, lng1: number): number {
   const dLng = (KAABA_LNG - lng1) * (Math.PI / 180);
   const lat1Rad = lat1 * (Math.PI / 180);
   const lat2Rad = KAABA_LAT * (Math.PI / 180);
-
   const y = Math.sin(dLng) * Math.cos(lat2Rad);
   const x =
     Math.cos(lat1Rad) * Math.sin(lat2Rad) -
     Math.sin(lat1Rad) * Math.cos(lat2Rad) * Math.cos(dLng);
-
-  let bearing = Math.atan2(y, x) * (180 / Math.PI);
-  bearing = (bearing + 360) % 360;
-  return bearing;
+  return (Math.atan2(y, x) * (180 / Math.PI) + 360) % 360;
 }
 
-const CARDINALS = [
-  { label: "ش", angle: 0 },
-  { label: "شرق", angle: 90 },
-  { label: "ج", angle: 180 },
-  { label: "غرب", angle: 270 },
+// Degree tick data
+const MAJOR_TICKS = [0, 45, 90, 135, 180, 225, 270, 315];
+const CARDINAL_LABELS: { angle: number; label: string }[] = [
+  { angle: 0, label: "ش" },
+  { angle: 90, label: "شرق" },
+  { angle: 180, label: "ج" },
+  { angle: 270, label: "غرب" },
 ];
 
 export default function QiblaScreen() {
@@ -75,35 +66,29 @@ export default function QiblaScreen() {
   const t = useTranslations();
   const insets = useSafeAreaInsets();
 
-  const [status, setStatus] = useState<
-    "asking" | "locating" | "ready" | "denied" | "error"
-  >("asking");
+  const [status, setStatus] = useState<"asking" | "locating" | "ready" | "denied" | "error">("asking");
   const [qiblaBearing, setQiblaBearing] = useState<number | null>(null);
   const [magnetAvail, setMagnetAvail] = useState(true);
+  const [currentHeading, setCurrentHeading] = useState<number>(0);
 
-  // ── Animation ──────────────────────────────────────────────────────────
   const rotateAnim = useRef(new Animated.Value(0)).current;
-  // Track accumulated rotation to always take the shortest arc (prevents 359→0 jump)
   const lastAccumulatedRef = useRef(0);
   const lastRawNeedleRef = useRef(0);
-
-  // ── Low-pass filter state for raw magnetometer values ──────────────────
   const lpfXRef = useRef<number | null>(null);
   const lpfYRef = useRef<number | null>(null);
-
-  // ── Stable ref to qiblaBearing so the magnetometer listener can read it ─
   const qiblaBearingRef = useRef<number | null>(null);
+
+  // Pulse animation for the kaaba icon when aligned
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
   useEffect(() => {
     qiblaBearingRef.current = qiblaBearing;
   }, [qiblaBearing]);
 
-  // ── Animate needle to a new raw needle angle ───────────────────────────
   const animateNeedle = useCallback((rawNeedle: number) => {
     let diff = rawNeedle - lastRawNeedleRef.current;
-    // Shortest arc: keep diff in (-180, +180]
     if (diff > 180) diff -= 360;
     if (diff < -180) diff += 360;
-
     const newAccumulated = lastAccumulatedRef.current + diff;
     lastAccumulatedRef.current = newAccumulated;
     lastRawNeedleRef.current = rawNeedle;
@@ -111,27 +96,18 @@ export default function QiblaScreen() {
     Animated.spring(rotateAnim, {
       toValue: newAccumulated,
       useNativeDriver: true,
-      tension: 40,
-      friction: 10,
+      tension: 45,
+      friction: 12,
     }).start();
   }, [rotateAnim]);
 
-  // ── Location ────────────────────────────────────────────────────────────
   const requestAndLocate = useCallback(async () => {
     setStatus("locating");
     try {
       const { status: perm } = await Location.requestForegroundPermissionsAsync();
-      if (perm !== "granted") {
-        setStatus("denied");
-        return;
-      }
-      const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const bearing = calculateQiblaBearing(
-        loc.coords.latitude,
-        loc.coords.longitude
-      );
+      if (perm !== "granted") { setStatus("denied"); return; }
+      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const bearing = calculateQiblaBearing(loc.coords.latitude, loc.coords.longitude);
       setQiblaBearing(bearing);
       setStatus("ready");
     } catch {
@@ -139,63 +115,42 @@ export default function QiblaScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    requestAndLocate();
-  }, [requestAndLocate]);
+  useEffect(() => { requestAndLocate(); }, [requestAndLocate]);
 
-  // ── Magnetometer ────────────────────────────────────────────────────────
   useEffect(() => {
     if (status !== "ready") return;
     let sub: ReturnType<typeof Magnetometer.addListener> | null = null;
-
     (async () => {
       const avail = await Magnetometer.isAvailableAsync();
       setMagnetAvail(avail);
       if (!avail) return;
 
-      Magnetometer.setUpdateInterval(100);
+      Magnetometer.setUpdateInterval(80);
       sub = Magnetometer.addListener(({ x, y }) => {
-        // ── Step 1: Low-pass filter to eliminate sensor noise ──────────
-        const fX =
-          lpfXRef.current === null
-            ? x
-            : LPF_ALPHA * x + (1 - LPF_ALPHA) * lpfXRef.current;
-        const fY =
-          lpfYRef.current === null
-            ? y
-            : LPF_ALPHA * y + (1 - LPF_ALPHA) * lpfYRef.current;
+        const fX = lpfXRef.current === null ? x : LPF_ALPHA * x + (1 - LPF_ALPHA) * lpfXRef.current;
+        const fY = lpfYRef.current === null ? y : LPF_ALPHA * y + (1 - LPF_ALPHA) * lpfYRef.current;
         lpfXRef.current = fX;
         lpfYRef.current = fY;
 
-        // ── Step 2: Extract heading — exact formula from specification ─
-        // atan2(y, x) matches the device's physical axis orientation.
-        // _degree() normalizes to 0–360.
         const angle = Math.atan2(fY, fX) * (180 / Math.PI);
         const trueHeading = _degree(angle);
+        setCurrentHeading(Math.round(trueHeading));
 
-        // ── Step 3: Needle rotation — the critical formula ─────────────
-        // "When the top of the phone faces Mecca, needleRotation = 0"
         const qb = qiblaBearingRef.current;
         if (qb === null) return;
         const needleRotation = _degree(qb - trueHeading);
-
         animateNeedle(needleRotation);
       });
     })();
-
-    return () => {
-      sub?.remove();
-    };
+    return () => { sub?.remove(); };
   }, [status, animateNeedle]);
 
-  // ── When location is ready but no magnetometer: show static bearing ──
   useEffect(() => {
     if (status === "ready" && !magnetAvail && qiblaBearing !== null) {
       animateNeedle(qiblaBearing);
     }
   }, [status, magnetAvail, qiblaBearing, animateNeedle]);
 
-  // ── Animated rotation string ────────────────────────────────────────────
   const rotation = rotateAnim.interpolate({
     inputRange: [-360, 360],
     outputRange: ["-360deg", "360deg"],
@@ -204,49 +159,59 @@ export default function QiblaScreen() {
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
 
+  // ── Gold palette
+  const GOLD = "#C9A84C";
+  const GOLD_LIGHT = "#F0D080";
+  const GOLD_DIM = "#8B6914";
+  const DARK_BG = "#0D1117";
+  const DARK_CARD = "#161B22";
+  const EMERALD = "#1DB954";
+
   const renderLoading = (msg: string) => (
     <View style={styles.center}>
-      <ActivityIndicator color={colors.primary} size="large" />
-      <Text style={[styles.statusText, { color: colors.mutedForeground }]}>
-        {msg}
-      </Text>
+      <ActivityIndicator color={GOLD} size="large" />
+      <Text style={[styles.statusText, { color: GOLD_LIGHT }]}>{msg}</Text>
     </View>
   );
 
   const renderError = (msg: string, retry?: boolean) => (
     <View style={styles.center}>
       <Text style={styles.errorIcon}>🧭</Text>
-      <Text
-        style={[
-          styles.statusText,
-          { color: colors.mutedForeground, textAlign: "center" },
-        ]}
-      >
-        {msg}
-      </Text>
+      <Text style={[styles.statusText, { color: "#AAA", textAlign: "center" }]}>{msg}</Text>
       {retry && (
         <Pressable
           onPress={requestAndLocate}
-          style={[styles.retryBtn, { backgroundColor: colors.primary }]}
+          style={[styles.retryBtn, { backgroundColor: GOLD }]}
         >
-          <Text style={{ color: colors.primaryForeground, fontWeight: "700" }}>
-            إعادة المحاولة
-          </Text>
+          <Text style={{ color: "#000", fontWeight: "700" }}>إعادة المحاولة</Text>
         </Pressable>
       )}
     </View>
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: DARK_BG }]}>
+      {/* ── Premium Header ─────────────────────────────────────────────── */}
       <LinearGradient
-        colors={[colors.gradientStart, colors.gradientEnd]}
+        colors={["#1A1400", "#0D1117"]}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: topPad + 10 }]}
+        end={{ x: 0, y: 1 }}
+        style={[styles.header, { paddingTop: topPad + 12 }]}
       >
-        <Text style={styles.headerTitle}>{t.qiblaTitle}</Text>
-        <Text style={styles.headerSub}>مكة المكرمة · الكعبة المشرفة</Text>
+        <View style={styles.headerKaabaRow}>
+          <Text style={styles.kaabaEmoji}>🕋</Text>
+          <View>
+            <Text style={[styles.headerTitle, { color: GOLD_LIGHT }]}>{t.qiblaTitle}</Text>
+            <Text style={[styles.headerSub, { color: GOLD + "AA" }]}>مكة المكرمة · الكعبة المشرفة</Text>
+          </View>
+        </View>
+        {/* Decorative gold line */}
+        <LinearGradient
+          colors={["transparent", GOLD, "transparent"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.headerDivider}
+        />
       </LinearGradient>
 
       {status === "locating" && renderLoading(t.qiblaSearching)}
@@ -257,113 +222,115 @@ export default function QiblaScreen() {
         <View style={styles.body}>
           {/* No-magnetometer warning */}
           {!magnetAvail && (
-            <View
-              style={[
-                styles.noMagnetBanner,
-                { backgroundColor: colors.secondary },
-              ]}
-            >
-              <Text
-                style={{
-                  color: colors.primary,
-                  fontSize: 13,
-                  textAlign: "center",
-                }}
-              >
+            <View style={[styles.noMagnetBanner, { backgroundColor: "#1A1400", borderColor: GOLD_DIM }]}>
+              <Text style={{ color: GOLD, fontSize: 13, textAlign: "center" }}>
                 هذا الجهاز لا يدعم مستشعر البوصلة
               </Text>
             </View>
           )}
 
-          {/* Qibla bearing badge */}
+          {/* Bearing + Heading badges */}
           {qiblaBearing !== null && (
-            <View
-              style={[
-                styles.bearingBadge,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.bearingDeg, { color: colors.primary }]}>
-                {Math.round(qiblaBearing)}°
-              </Text>
-              <Text
-                style={[styles.bearingLabel, { color: colors.mutedForeground }]}
-              >
-                {t.qiblaBearingLabel}
-              </Text>
+            <View style={styles.badgeRow}>
+              <View style={[styles.badge, { backgroundColor: DARK_CARD, borderColor: GOLD_DIM }]}>
+                <Text style={[styles.badgeDeg, { color: GOLD_LIGHT }]}>
+                  {Math.round(qiblaBearing)}°
+                </Text>
+                <Text style={[styles.badgeLabel, { color: GOLD + "99" }]}>
+                  {t.qiblaBearingLabel}
+                </Text>
+              </View>
+              {magnetAvail && (
+                <View style={[styles.badge, { backgroundColor: DARK_CARD, borderColor: GOLD_DIM }]}>
+                  <Text style={[styles.badgeDeg, { color: GOLD_LIGHT }]}>
+                    {currentHeading}°
+                  </Text>
+                  <Text style={[styles.badgeLabel, { color: GOLD + "99" }]}>الاتجاه الحالي</Text>
+                </View>
+              )}
             </View>
           )}
 
-          {/* ── Compass ──────────────────────────────────────────────── */}
-          <View style={styles.compassWrapper}>
-            {/* Static ring — cardinal directions, tick marks */}
+          {/* ── Premium Compass ──────────────────────────────────────── */}
+          <View style={[styles.compassWrapper, { shadowColor: GOLD }]}>
+            {/* Outer glow ring */}
+            <View style={[styles.compassGlowRing, { borderColor: GOLD + "30" }]} />
+
+            {/* Static dial */}
             <Svg
               width={COMPASS_SIZE}
               height={COMPASS_SIZE}
               viewBox={`0 0 ${COMPASS_SIZE} ${COMPASS_SIZE}`}
             >
               <Defs>
-                <RadialGradient id="ringGrad" cx="50%" cy="50%" r="50%">
-                  <Stop
-                    offset="0%"
-                    stopColor={colors.secondary}
-                    stopOpacity="1"
-                  />
-                  <Stop
-                    offset="100%"
-                    stopColor={colors.card}
-                    stopOpacity="1"
-                  />
+                <RadialGradient id="dialGrad" cx="50%" cy="50%" r="50%">
+                  <Stop offset="0%" stopColor="#1A1E2A" stopOpacity="1" />
+                  <Stop offset="80%" stopColor="#0F1318" stopOpacity="1" />
+                  <Stop offset="100%" stopColor="#050708" stopOpacity="1" />
                 </RadialGradient>
+                <SvgLinearGradient id="goldRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <Stop offset="0%" stopColor={GOLD_LIGHT} stopOpacity="1" />
+                  <Stop offset="50%" stopColor={GOLD} stopOpacity="1" />
+                  <Stop offset="100%" stopColor={GOLD_DIM} stopOpacity="1" />
+                </SvgLinearGradient>
               </Defs>
 
-              <Circle cx={R} cy={R} r={R - 2} fill="url(#ringGrad)" />
-              <Circle
-                cx={R}
-                cy={R}
-                r={R - 2}
-                fill="none"
-                stroke={colors.primary}
-                strokeWidth="3"
-              />
-              <Circle
-                cx={R}
-                cy={R}
-                r={R - 10}
-                fill="none"
-                stroke={colors.border}
-                strokeWidth="1"
-              />
+              {/* Background disc */}
+              <Circle cx={R} cy={R} r={R - 1} fill="url(#dialGrad)" />
 
-              {/* 72 tick marks every 5° */}
-              {Array.from({ length: TICK_COUNT }).map((_, i) => {
-                const ang = (i * 360) / TICK_COUNT;
-                const rad = (ang * Math.PI) / 180;
-                const isMajor = i % 9 === 0;
-                const innerR = isMajor ? R - 22 : R - 14;
-                const outerR = R - 3;
+              {/* Outer gold border ring */}
+              <Circle cx={R} cy={R} r={R - 2} fill="none" stroke="url(#goldRing)" strokeWidth="3.5" />
+
+              {/* Second inner ring */}
+              <Circle cx={R} cy={R} r={R - 18} fill="none" stroke={GOLD_DIM} strokeWidth="0.8" opacity="0.6" />
+
+              {/* Degree tick marks — 72 ticks every 5° */}
+              {Array.from({ length: 72 }).map((_, i) => {
+                const ang = (i * 5 * Math.PI) / 180;
+                const isMajor = i % 9 === 0; // every 45°
+                const isMid = i % 3 === 0;   // every 15°
+                const outerR = R - 4;
+                const innerR = isMajor ? R - 22 : isMid ? R - 14 : R - 10;
                 return (
                   <Line
                     key={i}
-                    x1={R + Math.sin(rad) * innerR}
-                    y1={R - Math.cos(rad) * innerR}
-                    x2={R + Math.sin(rad) * outerR}
-                    y2={R - Math.cos(rad) * outerR}
-                    stroke={isMajor ? colors.foreground : colors.border}
-                    strokeWidth={isMajor ? 2 : 1}
+                    x1={R + Math.sin(ang) * innerR}
+                    y1={R - Math.cos(ang) * innerR}
+                    x2={R + Math.sin(ang) * outerR}
+                    y2={R - Math.cos(ang) * outerR}
+                    stroke={isMajor ? GOLD_LIGHT : isMid ? GOLD + "88" : GOLD_DIM + "66"}
+                    strokeWidth={isMajor ? 2.5 : isMid ? 1.5 : 0.8}
                   />
                 );
               })}
 
-              {/* Cardinal labels */}
-              {CARDINALS.map(({ label, angle }) => {
-                const rad = (angle * Math.PI) / 180;
-                const dist = R - 32;
+              {/* Degree labels every 45° */}
+              {MAJOR_TICKS.map((deg) => {
+                const rad = (deg * Math.PI) / 180;
+                const dist = R - 34;
                 const cx = R + Math.sin(rad) * dist;
                 const cy = R - Math.cos(rad) * dist + 4;
+                return (
+                  <SvgText
+                    key={deg}
+                    x={cx}
+                    y={cy}
+                    textAnchor="middle"
+                    fontSize={9}
+                    fontWeight="600"
+                    fill={GOLD + "99"}
+                  >
+                    {deg}
+                  </SvgText>
+                );
+              })}
+
+              {/* Cardinal labels */}
+              {CARDINAL_LABELS.map(({ angle, label }) => {
+                const rad = (angle * Math.PI) / 180;
+                const dist = R - 50;
+                const cx = R + Math.sin(rad) * dist;
+                const cy = R - Math.cos(rad) * dist + 5;
                 const isNorth = angle === 0;
                 return (
                   <SvgText
@@ -371,30 +338,29 @@ export default function QiblaScreen() {
                     x={cx}
                     y={cy}
                     textAnchor="middle"
-                    fontSize={isNorth ? 15 : 11}
-                    fontWeight={isNorth ? "700" : "600"}
-                    fill={isNorth ? colors.primary : colors.foreground}
+                    fontSize={isNorth ? 17 : 12}
+                    fontWeight={isNorth ? "800" : "600"}
+                    fill={isNorth ? GOLD_LIGHT : GOLD + "CC"}
                   >
                     {label}
                   </SvgText>
                 );
               })}
 
-              {/* Centre medallion */}
-              <Circle
-                cx={R}
-                cy={R}
-                r={28}
-                fill={colors.card}
-                stroke={colors.primary}
-                strokeWidth="2"
-              />
-              <SvgText x={R} y={R + 6} textAnchor="middle" fontSize={20}>
+              {/* North indicator dot */}
+              <Circle cx={R} cy={R - R + 8} r={4} fill={GOLD_LIGHT} />
+
+              {/* Inner decorative circle */}
+              <Circle cx={R} cy={R} r={42} fill="#0D1117" stroke={GOLD_DIM} strokeWidth="1" />
+
+              {/* Centre kaaba medallion */}
+              <Circle cx={R} cy={R} r={30} fill="#1A1400" stroke={GOLD} strokeWidth="1.5" />
+              <SvgText x={R} y={R + 8} textAnchor="middle" fontSize={24}>
                 🕋
               </SvgText>
             </Svg>
 
-            {/* Animated needle — rotates so green tip points to Mecca */}
+            {/* ── Animated needle ─────────────────────────────────── */}
             <Animated.View
               style={[
                 StyleSheet.absoluteFill,
@@ -411,38 +377,58 @@ export default function QiblaScreen() {
                 height={COMPASS_SIZE}
                 viewBox={`0 0 ${COMPASS_SIZE} ${COMPASS_SIZE}`}
               >
+                <Defs>
+                  <SvgLinearGradient id="needleGold" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor={GOLD_LIGHT} stopOpacity="1" />
+                    <Stop offset="100%" stopColor={GOLD} stopOpacity="1" />
+                  </SvgLinearGradient>
+                  <SvgLinearGradient id="needleRed" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor="#FF5252" stopOpacity="1" />
+                    <Stop offset="100%" stopColor="#B71C1C" stopOpacity="1" />
+                  </SvgLinearGradient>
+                </Defs>
                 <G>
-                  {/* Green tip → points toward Mecca */}
+                  {/* Needle glow shadow */}
                   <Path
-                    d={`M${R} ${R - COMPASS_SIZE * 0.38} L${R + 10} ${R - 6} L${R} ${R + 12} L${R - 10} ${R - 6} Z`}
-                    fill={colors.primary}
-                    opacity="0.95"
+                    d={`M${R} ${R - COMPASS_SIZE * 0.37} L${R + 11} ${R} L${R} ${R + 14} L${R - 11} ${R} Z`}
+                    fill={GOLD}
+                    opacity="0.15"
                   />
-                  {/* Red tail → opposite direction */}
+                  {/* Gold tip — points toward Mecca */}
                   <Path
-                    d={`M${R} ${R + 12} L${R + 8} ${R + 10} L${R} ${R + COMPASS_SIZE * 0.32} L${R - 8} ${R + 10} Z`}
-                    fill="#E53935"
-                    opacity="0.85"
+                    d={`M${R} ${R - COMPASS_SIZE * 0.37} L${R + 9} ${R - 4} L${R} ${R + 14} L${R - 9} ${R - 4} Z`}
+                    fill="url(#needleGold)"
                   />
-                  {/* Pivot cap */}
-                  <Circle
-                    cx={R}
-                    cy={R}
-                    r={7}
-                    fill={colors.card}
-                    stroke={colors.primary}
-                    strokeWidth="2"
+                  {/* Red south tail */}
+                  <Path
+                    d={`M${R} ${R + 14} L${R + 7} ${R + 8} L${R} ${R + COMPASS_SIZE * 0.31} L${R - 7} ${R + 8} Z`}
+                    fill="url(#needleRed)"
+                    opacity="0.9"
                   />
+                  {/* Pivot cap outer */}
+                  <Circle cx={R} cy={R} r={9} fill="#0D1117" stroke={GOLD} strokeWidth="2" />
+                  {/* Pivot cap inner dot */}
+                  <Circle cx={R} cy={R} r={3.5} fill={GOLD_LIGHT} />
                 </G>
               </Svg>
             </Animated.View>
           </View>
 
-          <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+          <Text style={[styles.hint, { color: GOLD + "BB" }]}>
             {magnetAvail
               ? t.qiblaPoint
               : `اتجاه القبلة: ${Math.round(qiblaBearing ?? 0)}° من الشمال`}
           </Text>
+
+          {/* Bottom info card */}
+          <View style={[styles.infoCard, { backgroundColor: DARK_CARD, borderColor: GOLD_DIM }]}>
+            <Text style={[styles.infoText, { color: GOLD + "CC" }]}>
+              الكعبة المشرفة · مكة المكرمة · المملكة العربية السعودية
+            </Text>
+            <Text style={[styles.infoCoords, { color: GOLD_DIM }]}>
+              {KAABA_LAT}°N  {KAABA_LNG}°E
+            </Text>
+          </View>
         </View>
       )}
     </View>
@@ -453,20 +439,29 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
     paddingHorizontal: 20,
-    paddingBottom: 18,
+    paddingBottom: 16,
+    gap: 10,
+  },
+  headerKaabaRow: {
+    flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 12,
+  },
+  kaabaEmoji: {
+    fontSize: 36,
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "700",
-    color: "#FFFFFF",
-    textAlign: "center",
+    textAlign: "left",
   },
   headerSub: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.78)",
-    textAlign: "center",
+    textAlign: "left",
+  },
+  headerDivider: {
+    height: 1,
+    width: "100%",
   },
   center: {
     flex: 1,
@@ -486,8 +481,8 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     alignItems: "center",
-    paddingTop: 24,
-    paddingHorizontal: 24,
+    paddingTop: 20,
+    paddingHorizontal: 20,
     gap: 16,
   },
   noMagnetBanner: {
@@ -495,28 +490,45 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 16,
+    borderWidth: 1,
   },
-  bearingBadge: {
+  badgeRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  badge: {
     flexDirection: "row",
     alignItems: "baseline",
     gap: 6,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 24,
     borderWidth: 1,
   },
-  bearingDeg: {
-    fontSize: 28,
+  badgeDeg: {
+    fontSize: 26,
     fontWeight: "800",
   },
-  bearingLabel: {
-    fontSize: 13,
+  badgeLabel: {
+    fontSize: 12,
     fontWeight: "500",
   },
   compassWrapper: {
     width: COMPASS_SIZE,
     height: COMPASS_SIZE,
-    marginVertical: 8,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 24,
+    elevation: 12,
+  },
+  compassGlowRing: {
+    position: "absolute",
+    top: -8,
+    left: -8,
+    right: -8,
+    bottom: -8,
+    borderRadius: COMPASS_SIZE / 2 + 8,
+    borderWidth: 1,
   },
   hint: {
     fontSize: 13,
@@ -524,5 +536,24 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     paddingHorizontal: 16,
     maxWidth: 300,
+  },
+  infoCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    gap: 3,
+    width: "100%",
+  },
+  infoText: {
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  infoCoords: {
+    fontSize: 11,
+    textAlign: "center",
+    letterSpacing: 0.5,
   },
 });

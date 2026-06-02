@@ -1,0 +1,36 @@
+Act as an expert React Native, Expo, and TypeScript developer. We need to implement critical hotfixes and add a new feature to our Islamic application immediately. Please follow these instructions carefully:
+
+---
+
+### 1. FIX PRAYER ADHKAR SCREEN CRASH (CRITICAL NOTIVE DRIVER BUG)
+- **The Issue:** Look at image `1000072045.jpg`. Tapping on the Adhkar counters causes a full UI crash (Black screen/Console Error). The error says: `"Attempting to run JS driven animation on animated node that has been moved to 'native' earlier by starting an animation with useNativeDriver: true"`.
+- **The Fix:** Go to `[category].tsx` (around line 53). Locate the `Animated.timing(glowAnim, ...)` or any layout/scale animation triggered on counter increment/decrement. 
+- You MUST change `useNativeDriver: true` to `useNativeDriver: false` if you are animating layout properties like height, width, padding, or layout bounds. Alternatively, optimize the animated component structure so that it never toggles drivers or leaks memory on re-renders.
+
+---
+
+### 2. ADD ELECTRONIC TASBEEH (المسبحة الإلكترونية) INSIDE ADHKAR TAB
+- Inside the main Adhkar and Duas screen (`1000072047.jpg`), add a beautiful, dedicated card or an elegant floating tab at the top/bottom for **"المسبحة الإلكترونية"** (Electronic Tasbeeh).
+- **Features:** 1. A large, clean digital counter circle that increments by 1 when tapped anywhere.
+  2. A "Reset" button to zero out the count.
+  3. Continuous soft haptic feedback (`expo-haptics`) on every tap so the user feels the click without looking.
+  4. A dropdown or selector to choose the phrase (e.g., "سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله").
+
+---
+
+### 3. FIX REVERSED WORDS/EXAMPLES IN "LEARN QURAN" SECTION
+- **The Issue:** Look at `1000072043.jpg` and `1000072044.jpg`. In the Quran learning section, the textual Arabic examples under the rules appear completely reversed, jumbled, or split incorrectly. When the audio plays, it doesn't align with what the user is seeing.
+- **The Fix:** Ensure all textual example blocks use standard Text rendering without forced character splitting or word reversals. Keep the native Arabic text alignment running naturally from right to left (`I18nManager.isRTL` friendly). Avoid using flex wrapping or row-reverses that mix up the character sequencing of the Holy verses. Ensure the audio button accurately triggers the audio corresponding to that explicit string block.
+
+---
+
+### 4. REBUILD THE QIBLA COMPASS WITH A PREMIUM WORLD-CLASS UI
+- **The Issue:** Look at `1000072046.jpg`. The current compass UI looks very basic, unpolished, and the green arrow fails to point to Mecca accurately when rotating the phone.
+- **The Premium Re-design:** Re-style the compass to look like professional global apps (e.g., Muslim Pro). Use a crisp, dark/gold or elegant emerald Islamic dial ring with precise degree markings.
+- **The Physics & Math Fix:** 1. Use exact Kaaba coordinates (`Lat: 21.4225241, Lng: 39.8261818`) to compute the absolute mathematical bearing from the user's current offline coordinates.
+  2. The target Qibla angle for the user's current location in Babil, Iraq is around **201° - 215°**. You must smoothly subtract the device's live heading (`Magnetometer` sensor data) from this calculated bearing: `const finalRotation = (qiblaBearing - trueHeading + 360) % 360;`.
+  3. Apply a smooth animation interpolation or low-pass filter to the sensor stream data to eliminate jittering and make the high-end needle lock smoothly onto Mecca using the top of the phone as the pointer.
+
+---
+
+Proceed with these fixes and features sequentially, focusing on code stability and premium UI rendering. Keep everything functional offline.

@@ -270,21 +270,36 @@ function ExampleChip({
     }
   };
 
-  const parts = example.arabic.split(example.highlight);
+  // Render the Arabic text as a single RTL Text block with inline highlights.
+  // We do NOT split into flex rows — that causes RTL word-order scrambling.
+  // Instead we use nested <Text> spans inside one parent <Text> which respects
+  // the bidirectional text algorithm natively.
+  const renderArabicText = () => {
+    const { arabic, highlight } = example;
+    const idx = arabic.indexOf(highlight);
+    if (idx === -1) {
+      return (
+        <Text style={[styles.exampleArabic, { color: "#333" }]}>{arabic}</Text>
+      );
+    }
+    const before = arabic.slice(0, idx);
+    const after = arabic.slice(idx + highlight.length);
+    return (
+      <Text style={[styles.exampleArabic, { color: "#333" }]}>
+        {before}
+        <Text style={[styles.exampleHighlight, { color: accentColor }]}>
+          {highlight}
+        </Text>
+        {after}
+      </Text>
+    );
+  };
 
   return (
     <View style={[styles.exampleChip, { backgroundColor: bgColor }]}>
+      {/* Single RTL text block — no flex row splitting */}
       <View style={styles.exampleTextRow}>
-        {parts.map((part, i) => (
-          <React.Fragment key={i}>
-            <Text style={[styles.exampleArabic, { color: "#333" }]}>{part}</Text>
-            {i < parts.length - 1 && (
-              <Text style={[styles.exampleHighlight, { color: accentColor }]}>
-                {example.highlight}
-              </Text>
-            )}
-          </React.Fragment>
-        ))}
+        {renderArabicText()}
       </View>
       <View style={styles.exampleMeta}>
         <Text style={[styles.ruleLabel, { color: accentColor, borderColor: accentColor }]}>
@@ -529,24 +544,23 @@ const styles = StyleSheet.create({
   },
   exampleChip: {
     borderRadius: 10,
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 12,
     gap: 6,
   },
   exampleTextRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-    gap: 0,
+    alignItems: "flex-end",
   },
   exampleArabic: {
-    fontSize: 16,
-    lineHeight: 28,
+    fontSize: 18,
+    lineHeight: 30,
     fontWeight: "400",
+    textAlign: "right",
+    writingDirection: "rtl",
   },
   exampleHighlight: {
-    fontSize: 16,
-    lineHeight: 28,
+    fontSize: 18,
+    lineHeight: 30,
     fontWeight: "800",
   },
   exampleMeta: {

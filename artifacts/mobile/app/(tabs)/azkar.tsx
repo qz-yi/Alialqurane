@@ -3,9 +3,11 @@ import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useRef, useState } from "react";
 import {
+  Animated,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +16,148 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const TASBEEH_PHRASES = [
+  "سبحان الله",
+  "الحمد لله",
+  "الله أكبر",
+  "أستغفر الله",
+  "لا إله إلا الله",
+  "لا حول ولا قوة إلا بالله",
+];
+
+function TasbeehCard() {
+  const colors = useColors();
+  const [count, setCount] = useState(0);
+  const [phraseIndex, setPhraseIndex] = useState(0);
+  const [showPhrases, setShowPhrases] = useState(false);
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const glowAnim = useRef(new Animated.Value(0)).current;
+
+  const handleTap = async () => {
+    if (Platform.OS !== "web") {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+
+    // Scale pulse — native driver (transform only)
+    Animated.sequence([
+      Animated.timing(scaleAnim, { toValue: 0.93, duration: 70, useNativeDriver: true }),
+      Animated.timing(scaleAnim, { toValue: 1, duration: 120, useNativeDriver: true }),
+    ]).start();
+
+    // Flash glow — JS driver (opacity)
+    Animated.sequence([
+      Animated.timing(glowAnim, { toValue: 1, duration: 80, useNativeDriver: false }),
+      Animated.timing(glowAnim, { toValue: 0, duration: 300, useNativeDriver: false }),
+    ]).start();
+
+    setCount((c) => {
+      const next = c + 1;
+      if (next % 33 === 0 && Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+      return next;
+    });
+  };
+
+  const handleReset = async () => {
+    if (Platform.OS !== "web") {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    setCount(0);
+  };
+
+  const ringBg = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.28)"],
+  });
+
+  return (
+    <View style={[styles.tasbeehCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      {/* Header */}
+      <View style={styles.tasbeehHeader}>
+        <Text style={[styles.tasbeehTitle, { color: colors.foreground }]}>المسبحة الإلكترونية</Text>
+        <Pressable
+          onPress={handleReset}
+          style={({ pressed }) => [
+            styles.tasbeehResetBtn,
+            { backgroundColor: colors.secondary, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Feather name="refresh-ccw" size={14} color={colors.primary} />
+          <Text style={[styles.tasbeehResetText, { color: colors.primary }]}>صفر</Text>
+        </Pressable>
+      </View>
+
+      {/* Phrase Selector */}
+      <Pressable
+        onPress={() => setShowPhrases((v) => !v)}
+        style={[styles.phraseSelector, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+      >
+        <Feather name={showPhrases ? "chevron-up" : "chevron-down"} size={16} color={colors.primary} />
+        <Text style={[styles.phraseSelectorText, { color: colors.foreground }]}>
+          {TASBEEH_PHRASES[phraseIndex]}
+        </Text>
+      </Pressable>
+
+      {showPhrases && (
+        <View style={[styles.phraseDropdown, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {TASBEEH_PHRASES.map((phrase, i) => (
+            <Pressable
+              key={i}
+              onPress={() => {
+                setPhraseIndex(i);
+                setShowPhrases(false);
+                setCount(0);
+              }}
+              style={({ pressed }) => [
+                styles.phraseOption,
+                {
+                  backgroundColor: i === phraseIndex
+                    ? colors.primary + "20"
+                    : pressed ? colors.secondary : "transparent",
+                  borderBottomColor: colors.border,
+                  borderBottomWidth: i < TASBEEH_PHRASES.length - 1 ? 1 : 0,
+                },
+              ]}
+            >
+              <Text style={[
+                styles.phraseOptionText,
+                { color: i === phraseIndex ? colors.primary : colors.foreground, fontWeight: i === phraseIndex ? "700" : "400" }
+              ]}>
+                {phrase}
+              </Text>
+              {i === phraseIndex && (
+                <Feather name="check" size={14} color={colors.primary} />
+              )}
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {/* Counter Circle */}
+      <Pressable onPress={handleTap} style={styles.tasbeehCircleWrapper}>
+        <Animated.View style={[styles.tasbeehCircleOuter, { backgroundColor: colors.primary + "18", transform: [{ scale: scaleAnim }] }]}>
+          <Animated.View style={[styles.tasbeehCircleGlow, { backgroundColor: ringBg }]}>
+            <LinearGradient
+              colors={[colors.gradientStart, colors.gradientEnd]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.tasbeehCircleInner}
+            >
+              <Text style={styles.tasbeehCountText}>{count}</Text>
+              <Text style={styles.tasbeehPhraseSmall}>{TASBEEH_PHRASES[phraseIndex]}</Text>
+            </LinearGradient>
+          </Animated.View>
+        </Animated.View>
+      </Pressable>
+
+      <Text style={[styles.tasbeehHint, { color: colors.mutedForeground }]}>
+        اضغط في أي مكان على الدائرة للتسبيح
+      </Text>
+    </View>
+  );
+}
 
 export default function AzkarScreen() {
   const colors = useColors();
@@ -46,6 +190,9 @@ export default function AzkarScreen() {
             العنكبوت: ٤٥
           </Text>
         </View>
+
+        {/* Electronic Tasbeeh */}
+        <TasbeehCard />
 
         <View style={styles.grid}>
           {AZKAR_CATEGORIES.map((cat) => (
@@ -160,6 +307,115 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: "center",
   },
+  // ── Tasbeeh Card ─────────────────────────────────────────────────────────
+  tasbeehCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    gap: 12,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  tasbeehHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  tasbeehTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  tasbeehResetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  tasbeehResetText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  phraseSelector: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  phraseSelectorText: {
+    fontSize: 16,
+    fontWeight: "600",
+    flex: 1,
+    textAlign: "right",
+    marginRight: 8,
+    writingDirection: "rtl",
+  },
+  phraseDropdown: {
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  phraseOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  phraseOptionText: {
+    fontSize: 15,
+    flex: 1,
+    textAlign: "right",
+    writingDirection: "rtl",
+  },
+  tasbeehCircleWrapper: {
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  tasbeehCircleOuter: {
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tasbeehCircleGlow: {
+    width: 174,
+    height: 174,
+    borderRadius: 87,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tasbeehCircleInner: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  tasbeehCountText: {
+    fontSize: 52,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    lineHeight: 60,
+  },
+  tasbeehPhraseSmall: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.85)",
+    fontWeight: "600",
+  },
+  tasbeehHint: {
+    fontSize: 12,
+    textAlign: "center",
+  },
+  // ── Categories Grid ───────────────────────────────────────────────────────
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

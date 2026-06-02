@@ -28,6 +28,7 @@ function AzkarCard({
   onDecrement: (id: number) => void;
 }) {
   const colors = useColors();
+  // Separate refs — scale uses native driver, glow uses JS driver
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
 
@@ -41,11 +42,13 @@ function AzkarCard({
       );
     }
 
+    // Scale animation — useNativeDriver: true (only transform)
     Animated.sequence([
       Animated.timing(scaleAnim, { toValue: 0.96, duration: 80, useNativeDriver: true }),
       Animated.timing(scaleAnim, { toValue: 1, duration: 80, useNativeDriver: true }),
     ]).start();
 
+    // Background glow animation — useNativeDriver: false (backgroundColor is a layout prop)
     if (item.remaining === 1) {
       Animated.sequence([
         Animated.timing(glowAnim, { toValue: 1, duration: 300, useNativeDriver: false }),
@@ -57,6 +60,8 @@ function AzkarCard({
   };
 
   const progress = (item.count - item.remaining) / item.count;
+
+  // JS-driven background color — on its own Animated.View (no native props here)
   const bgColor = glowAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [colors.card, colors.accent],
@@ -64,72 +69,75 @@ function AzkarCard({
 
   return (
     <Pressable onPress={handlePress} disabled={item.completed}>
+      {/* Outer view handles JS-driven backgroundColor only */}
       <Animated.View
         style={[
           styles.azkarCard,
           {
             borderColor: item.completed ? colors.primary + "60" : colors.border,
             backgroundColor: bgColor,
-            transform: [{ scale: scaleAnim }],
           },
         ]}
       >
-        {item.completed && (
-          <View style={[styles.completedBanner, { backgroundColor: colors.primary }]}>
-            <Feather name="check" size={14} color={colors.primaryForeground} />
-            <Text style={[styles.completedText, { color: colors.primaryForeground }]}>تمّ</Text>
-          </View>
-        )}
+        {/* Inner view handles native-driver scale transform only */}
+        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+          {item.completed && (
+            <View style={[styles.completedBanner, { backgroundColor: colors.primary }]}>
+              <Feather name="check" size={14} color={colors.primaryForeground} />
+              <Text style={[styles.completedText, { color: colors.primaryForeground }]}>تمّ</Text>
+            </View>
+          )}
 
-        <Text
-          style={[
-            styles.azkarText,
-            {
-              color: item.completed ? colors.mutedForeground : colors.foreground,
-            },
-          ]}
-        >
-          {item.text}
-        </Text>
+          <Text
+            style={[
+              styles.azkarText,
+              {
+                color: item.completed ? colors.mutedForeground : colors.foreground,
+              },
+            ]}
+          >
+            {item.text}
+          </Text>
 
-        <View style={styles.azkarMeta}>
-          <View style={[styles.sourceTag, { backgroundColor: colors.secondary }]}>
-            <Text style={[styles.sourceText, { color: colors.mutedForeground }]}>{item.source}</Text>
-          </View>
+          <View style={styles.azkarMeta}>
+            <View style={[styles.sourceTag, { backgroundColor: colors.secondary }]}>
+              <Text style={[styles.sourceText, { color: colors.mutedForeground }]}>{item.source}</Text>
+            </View>
 
-          <View style={styles.counterArea}>
-            <View style={[styles.progressRing, { borderColor: colors.border }]}>
-              <View
+            <View style={styles.counterArea}>
+              <View style={[styles.progressRing, { borderColor: colors.border }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      backgroundColor: colors.primary,
+                      height: `${progress * 100}%`,
+                    },
+                  ]}
+                />
+              </View>
+              <Text
                 style={[
-                  styles.progressFill,
+                  styles.counterText,
                   {
-                    backgroundColor: colors.primary,
-                    height: `${progress * 100}%`,
+                    color: item.completed ? colors.mutedForeground : colors.primary,
                   },
                 ]}
-              />
+              >
+                {item.remaining}/{item.count}
+              </Text>
             </View>
-            <Text
-              style={[
-                styles.counterText,
-                {
-                  color: item.completed ? colors.mutedForeground : colors.primary,
-                },
-              ]}
-            >
-              {item.remaining}/{item.count}
-            </Text>
           </View>
-        </View>
 
-        {item.benefit.length > 0 && (
-          <View style={[styles.benefitRow, { borderTopColor: colors.border }]}>
-            <Feather name="star" size={12} color={colors.primary} />
-            <Text style={[styles.benefitText, { color: colors.mutedForeground }]}>
-              {item.benefit}
-            </Text>
-          </View>
-        )}
+          {item.benefit.length > 0 && (
+            <View style={[styles.benefitRow, { borderTopColor: colors.border }]}>
+              <Feather name="star" size={12} color={colors.primary} />
+              <Text style={[styles.benefitText, { color: colors.mutedForeground }]}>
+                {item.benefit}
+              </Text>
+            </View>
+          )}
+        </Animated.View>
       </Animated.View>
     </Pressable>
   );
@@ -352,6 +360,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
+    marginBottom: 8,
   },
   completedText: {
     fontSize: 12,
@@ -368,6 +377,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginTop: 4,
   },
   sourceTag: {
     paddingHorizontal: 10,
@@ -406,6 +416,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 10,
     gap: 6,
+    marginTop: 4,
   },
   benefitText: {
     flex: 1,
