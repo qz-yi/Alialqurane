@@ -27,6 +27,14 @@ function NativeTabLayout() {
         <Icon sf={{ default: "moon.stars", selected: "moon.stars.fill" }} />
         <Label>{t.azkarTab}</Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="learn">
+        <Icon sf={{ default: "graduationcap", selected: "graduationcap.fill" }} />
+        <Label>{t.learnTab}</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="qibla">
+        <Icon sf={{ default: "location.north.circle", selected: "location.north.circle.fill" }} />
+        <Label>{t.qiblaTab}</Label>
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }
@@ -69,7 +77,7 @@ function ClassicTabLayout() {
             />
           ) : null,
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: "600",
           paddingBottom: 2,
         },
@@ -81,9 +89,9 @@ function ClassicTabLayout() {
           title: t.profileTab,
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="person.crop.circle" tintColor={color} size={24} />
+              <SymbolView name="person.crop.circle" tintColor={color} size={22} />
             ) : (
-              <Feather name="user" size={22} color={color} />
+              <Feather name="user" size={21} color={color} />
             ),
         }}
       />
@@ -93,9 +101,9 @@ function ClassicTabLayout() {
           title: t.quranTab,
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="book" tintColor={color} size={24} />
+              <SymbolView name="book" tintColor={color} size={22} />
             ) : (
-              <Feather name="book-open" size={22} color={color} />
+              <Feather name="book-open" size={21} color={color} />
             ),
         }}
       />
@@ -105,9 +113,33 @@ function ClassicTabLayout() {
           title: t.azkarTab,
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="moon.stars" tintColor={color} size={24} />
+              <SymbolView name="moon.stars" tintColor={color} size={22} />
             ) : (
-              <Feather name="moon" size={22} color={color} />
+              <Feather name="moon" size={21} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="learn"
+        options={{
+          title: t.learnTab,
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
+              <SymbolView name="graduationcap" tintColor={color} size={22} />
+            ) : (
+              <Feather name="award" size={21} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="qibla"
+        options={{
+          title: t.qiblaTab,
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
+              <SymbolView name="location.north.circle" tintColor={color} size={22} />
+            ) : (
+              <Feather name="navigation" size={21} color={color} />
             ),
         }}
       />

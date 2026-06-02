@@ -7,6 +7,7 @@ import { useTranslations } from "@/hooks/useTranslations";
 import { getGlobalAyahNumber } from "@/utils/ayahNumbers";
 import { Feather } from "@expo/vector-icons";
 import { Audio, type AVPlaybackStatus } from "expo-av";
+import * as FileSystem from "expo-file-system";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -35,6 +36,34 @@ interface SurahData {
 
 const CACHE_VERSION = "v2";
 
+// ── Audio disk cache ────────────────────────────────────────────────────────
+const AUDIO_DIR = (FileSystem.documentDirectory ?? "") + "quran_audio/";
+const IS_WEB = Platform.OS === "web";
+
+async function getAudioUri(reciterId: string, globalAyahNum: number): Promise<string> {
+  const remoteUrl = `https://cdn.islamic.network/quran/audio/128/${reciterId}/${globalAyahNum}.mp3`;
+  if (IS_WEB || !FileSystem.documentDirectory) return remoteUrl;
+
+  const safeId = reciterId.replace(/\./g, "_");
+  const localUri = AUDIO_DIR + `${safeId}_${globalAyahNum}.mp3`;
+
+  try {
+    const info = await FileSystem.getInfoAsync(localUri);
+    if (info.exists) return localUri;
+
+    const dirInfo = await FileSystem.getInfoAsync(AUDIO_DIR);
+    if (!dirInfo.exists) {
+      await FileSystem.makeDirectoryAsync(AUDIO_DIR, { intermediates: true });
+    }
+
+    const { uri } = await FileSystem.downloadAsync(remoteUrl, localUri);
+    return uri;
+  } catch {
+    return remoteUrl; // Fallback to streaming if download fails
+  }
+}
+
+// ── Surah text cache (AsyncStorage) ────────────────────────────────────────
 async function fetchSurahCached(id: number): Promise<SurahData> {
   const cacheKey = `quran_surah_${CACHE_VERSION}_${id}`;
   try {
@@ -137,11 +166,11 @@ export default function SurahScreen() {
 
       const globalNum = getGlobalAyahNumber(surahId, ayahNum);
       const reciterId = RECITERS[reciterIndexRef.current].id;
-      const url = `https://cdn.islamic.network/quran/audio/128/${reciterId}/${globalNum}.mp3`;
+      const audioUri = await getAudioUri(reciterId, globalNum);
 
       try {
         const { sound } = await Audio.Sound.createAsync(
-          { uri: url },
+          { uri: audioUri },
           { shouldPlay: true },
           onPlaybackStatusUpdate
         );
@@ -227,9 +256,12 @@ export default function SurahScreen() {
 
   const handleCycleReciter = useCallback(async () => {
     const next = (reciterIndexRef.current + 1) % RECITERS.length;
+    // Update the ref immediately so playAyah reads the new reciter right away
+    reciterIndexRef.current = next;
     setReciterIndex(next);
     if (currentAyah !== null) {
-      setTimeout(() => playAyah(currentAyah), 50);
+      // playAyah calls stopSound internally — no setTimeout needed
+      await playAyah(currentAyah);
     }
   }, [currentAyah, playAyah]);
 

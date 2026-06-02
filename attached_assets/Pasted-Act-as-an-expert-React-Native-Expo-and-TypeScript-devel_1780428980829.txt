@@ -1,0 +1,41 @@
+Act as an expert React Native, Expo, and TypeScript developer. We need to upgrade our Quran application with a new learning section and fix existing issues immediately. Follow these instructions carefully:
+
+---
+Then, re-initialize the player with the newly selected reciter bundle/URL smoothly.
+3. ADD THE MISSING QIBLA COMPASS SCREEN & TAB
+The Issue: The Qibla Compass feature needs to be built now.
+The Solution:
+Install expo-sensors (specifically Magnetometer) and expo-location using pnpm.
+Create a dedicated screen/tab in the app navigation titled "اتجاه القبلة" (Qibla Compass).
+UI Design: Build a clean, beautiful Islamic compass interface with an outer ring and a dynamic inner green needle pointing directly to the Kaaba.
+Logic: Fetch the user's location coordinates. Calculate the Qibla bearing relative to the device's current heading using the Magnetometer sensor. Apply smooth rotation animations so the needle reacts accurately to phone movement.
+4. ENFORCE STRICT 100% OFFLINE FUNCTIONALITY
+Verify that ALL Surahs, Ayahs, Adhkar (أذكار), Duas (أدعية), and the new Tajweed lessons are loaded from completely local embedded JSON assets/files inside the app bundle. No external text fetching allowed.
+For the Audio (Mishary Alafasy, Abdul Basit, Al-Husary, and Tajweed clips): If embedding full Quran audio is too heavy for the local APK, you must integrate a robust disk caching mechanism (like expo-file-system). When an audio file plays, check if it exists in the local cache directory (FileSystem.documentDirectory). If not, download it once, save it locally, and from that point onward, force the app to play it completely offline without any internet access.
+Execute these changes now step-by-step, starting with the audio bug fix, then building the Qibla screen, and finally the "Learn Quran" section. Keep the code clean, responsive, and well-typed.
+
+### 1. ADD "LEARN QURAN" SECTION (أحكام التلاوة والتجويد) - NEW FEATURE
+- Create a new dedicated screen or section in the application navigation titled **"تعلم القرآن"** (Learn Quran).
+- **Content:** Inside this section, provide a comprehensive, beautifully structured, and simplified guide for Quranic recitation rules (أحكام التلاوة والتجويد) such as:
+  - أحكام النون الساكنة والتنوين (الإظهار، الإدغام، الإقلاب، الإخفاء)
+  - أحكام الميم الساكنة
+  - أحكام المدود (المد الأصلي والفرعي)
+  - مخارج الحروف والصفات
+- **UI Design:** Use an expandable list (Accordion component) or elegant clean cards for each rule. The text must be clearly written in clean Arabic typography with colorful highlighting for Quranic examples (e.g., highlighting the letter in red/green to visually show the rule).
+- **Audio Support:** Next to each practical example within the explanation, add a small local play/pause audio button. When tapped, it must play a short audio clip demonstrating the correct phonetic pronunciation of that specific tajweed rule (e.g., how to correctly pronounce an "Idgham" or "Ikhfa"). Ensure these audio clips are stored locally or aggressively cached to run offline.
+
+---
+
+### 2. FIX AUDIO RECITER SWITCHING BUG (CRITICAL)
+- **The Issue:** Switching to "Abdul Basit Murattal" or changing reciters causes the audio player to freeze. The user has to exit the Surah screen and re-enter to make a different reciter work.
+- **The Solution:** Inside your audio player component, look at the reciter state change logic. Before loading a new audio URL or local path via `expo-av`, you MUST explicitly unload, stop, and clear the previous sound instance to prevent memory leaks and thread blocks.
+- **Implementation:** Implement a proper cleanup function inside a `useEffect` hooked to the `selectedReciter` state. Ensure you call:
+```typescript
+  if (soundInstance) {
+    try {
+      await soundInstance.stopAsync();
+      await soundInstance.unloadAsync();
+    } catch (e) {
+      console.log("Error cleaning up sound", e);
+    }
+  }
