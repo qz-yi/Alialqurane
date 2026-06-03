@@ -132,8 +132,11 @@ export default function QiblaScreen() {
         lpfXRef.current = fX;
         lpfYRef.current = fY;
 
-        const angle = Math.atan2(fY, fX) * (180 / Math.PI);
-        const trueHeading = _degree(angle);
+        // Correct compass heading formula (degrees CW from North):
+        //   B_x = -B_h·sin(heading),  B_y = B_h·cos(heading)
+        //   → heading = atan2(-B_x, B_y) = atan2(-x, y)
+        // Using atan2(y,x) is the classic mistake — it measures from East (+90° error).
+        const trueHeading = _degree(Math.atan2(-fX, fY) * (180 / Math.PI));
         setCurrentHeading(Math.round(trueHeading));
 
         const qb = qiblaBearingRef.current;
