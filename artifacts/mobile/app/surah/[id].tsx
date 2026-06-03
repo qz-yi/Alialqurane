@@ -85,12 +85,24 @@ async function fetchSurahCached(id: number): Promise<SurahData> {
 
 export const RECITERS: Reciter[] = [
   { id: "ar.alafasy", nameAr: "مشاري العفاسي", name: "Mishary Alafasy" },
-  {
-    id: "ar.husary",
-    nameAr: "محمود خليل الحصري",
-    name: "Mahmoud Al-Husary",
-  },
+  { id: "ar.husary", nameAr: "محمود خليل الحصري", name: "Mahmoud Al-Husary" },
+  { id: "ar.minshawi", nameAr: "محمد صديق المنشاوي", name: "Mohamed Siddiq El-Minshawi" },
 ];
+
+// Basmala as returned by alquran.cloud API (with full tashkeel)
+const BASMALA_PREFIX = "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ";
+
+/**
+ * Strip the Basmala from Ayah 1 text when the styled header already shows it.
+ * Only applied for surahs where showBismillah=true (i.e., not Al-Fatiha or At-Tawbah).
+ */
+function stripLeadingBasmala(text: string): string {
+  const trimmed = text.trimStart();
+  if (trimmed.startsWith(BASMALA_PREFIX)) {
+    return trimmed.slice(BASMALA_PREFIX.length).trimStart();
+  }
+  return text;
+}
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 function toArabicIndic(n: number): string {
@@ -362,6 +374,11 @@ export default function SurahScreen() {
           {data.ayahs.map((ayah, idx) => {
             const isActive = currentAyah === ayah.numberInSurah;
             const isOdd = idx % 2 === 0;
+            // Strip basmala from ayah 1 text when the styled header already shows it
+            const displayText =
+              showBismillah && ayah.numberInSurah === 1
+                ? stripLeadingBasmala(ayah.text)
+                : ayah.text;
             return (
               <React.Fragment key={ayah.numberInSurah}>
                 <Pressable
@@ -394,7 +411,7 @@ export default function SurahScreen() {
                     textBreakStrategy="balanced"
                     writingDirection="rtl"
                   >
-                    {ayah.text}
+                    {displayText}
                     <Text
                       style={{
                         color: isActive ? colors.primary : colors.streakGold,

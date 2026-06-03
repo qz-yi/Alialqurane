@@ -281,6 +281,39 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* Offline Quran */}
+        <Pressable
+          onPress={() => router.push("/offline-quran")}
+          style={({ pressed }) => [
+            styles.dedicationBtn,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              opacity: pressed ? 0.85 : 1,
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.06,
+              shadowRadius: 8,
+              elevation: 2,
+            },
+          ]}
+        >
+          <View style={styles.dedicationContent}>
+            <View style={styles.dedicationText}>
+              <Text style={[styles.dedicationTitle, { color: colors.primary }]}>القرآن بدون إنترنت</Text>
+              <Text style={[styles.dedicationDesc, { color: colors.mutedForeground }]}>
+                تحميل التلاوة للاستماع في أي وقت
+              </Text>
+            </View>
+            <LinearGradient
+              colors={[colors.gradientStart, colors.gradientEnd]}
+              style={styles.dedicationIcon}
+            >
+              <Feather name="download-cloud" size={18} color="#FFFFFF" />
+            </LinearGradient>
+          </View>
+        </Pressable>
+
         <Pressable
           onPress={() => router.push("/splash")}
           style={({ pressed }) => [

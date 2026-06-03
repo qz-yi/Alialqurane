@@ -1,0 +1,28 @@
+Act as an expert React Native, Expo, and TypeScript developer. We need to implement important bug fixes and high-priority offline features. Follow these specifications exactly:
+
+---
+
+### 1. FIX DUPLICATED BASMALA IN QURAN SCREEN (CRITICAL UI BUG)
+- **The Issue:** Look at image `1000072236.jpg`. The Basmalah ("بسم الله الرحمن الرحيم") is appearing twice at the beginning of the Surah: once as a beautifully styled header container, and a second time attached directly inside the text of Ayah 1 ("بسم الله الرحمن الرحيم الم"). This looks repetitive and breaks the layout.
+- **The Fix:** Go to the Quran text rendering logic. When loading a Surah (except Surah Al-Fatiha and Surah At-Tawbah), check if Ayah 1 starts with or contains the exact Basmalah string block. You must programmatically strip/remove the Basmalah string from the start of Ayah 1 before rendering its text, ensuring it only displays once in the top styled header component.
+
+---
+
+### 2. EXPAND THE RECITERS LIST (ADD MINSHAWI & OTHERS)
+- Expand our stable reciters configuration array/state.
+- Add **"محمد صديق المنشاوي" (Mohamed Siddiq El-Minshawi)** to the list.
+- Map his audio source correctly (ensure you use clean, reliable audio stream/file endpoints that match the existing player implementation structure).
+
+---
+
+### 3. IMPLEMENT FULL OFFLINE DOWNLOAD MANAGER (القرآن بدون إنترنت)
+- **UI Component:** Inside the Profile / Personal File tab ("الملف الشخصي"), create a dedicated menu item titled **"القرآن بدون إنترنت"** (Offline Quran Manager).
+- **Core Functionality:** 1. This section must allow users to download the complete Quran textual data and audio recitation files directly to the device's local storage.
+  2. Use `expo-file-system` to handle file downloads asynchronously. Create a structured directory: `${FileSystem.documentDirectory}quran_audio/`.
+  3. Provide a clear Progress Bar showing the download percentage (e.g., "جاري تحميل الصوتيات... 45%").
+  4. Save the download state using `AsyncStorage` or your persistent database state (e.g., `isOfflineReady: true`).
+- **Audio Integration:** Modify the audio player component (`expo-av`). Before playing any audio, check if the file exists locally in the application's document directory. If yes, play the local URI immediately (100% offline); if no, fallback to streaming or prompt the user to download.
+
+---
+
+Execute these updates carefully. Ensure that the text filtering for Ayah 1 does not accidentally delete actual Quranic words, and ensure the local download manager handles storage permissions gracefully.
