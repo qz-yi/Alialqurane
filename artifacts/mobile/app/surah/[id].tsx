@@ -89,19 +89,48 @@ export const RECITERS: Reciter[] = [
   { id: "ar.minshawi", nameAr: "محمد صديق المنشاوي", name: "Mohamed Siddiq El-Minshawi" },
 ];
 
-// Basmala as returned by alquran.cloud API (with full tashkeel)
-const BASMALA_PREFIX = "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ";
+// Arabic diacritic (tashkeel) code-point ranges
+function isDiacritic(code: number): boolean {
+  return (code >= 0x0610 && code <= 0x061a) ||
+         (code >= 0x064b && code <= 0x065f) ||
+         code === 0x0670;
+}
+
+// Remove all diacritics so we can compare bare consonant text
+function removeDiacritics(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    if (!isDiacritic(s.charCodeAt(i))) out += s[i];
+  }
+  return out;
+}
+
+// Bare Basmala — no tashkeel, works regardless of how the API encodes it
+const BASMALA_BARE = "بسم الله الرحمن الرحيم";
 
 /**
- * Strip the Basmala from Ayah 1 text when the styled header already shows it.
- * Only applied for surahs where showBismillah=true (i.e., not Al-Fatiha or At-Tawbah).
+ * Strip the Basmala from the start of an ayah text when the styled header
+ * already renders it. Comparison is diacritic-agnostic to handle any API
+ * encoding variation. Only applied when showBismillah = true.
  */
 function stripLeadingBasmala(text: string): string {
   const trimmed = text.trimStart();
-  if (trimmed.startsWith(BASMALA_PREFIX)) {
-    return trimmed.slice(BASMALA_PREFIX.length).trimStart();
+  const bare = removeDiacritics(trimmed);
+
+  if (!bare.startsWith(BASMALA_BARE)) return text;
+
+  // Walk the original string, counting non-diacritic chars until we've
+  // consumed exactly BASMALA_BARE.length of them — that's the cut point.
+  let bareConsumed = 0;
+  let i = 0;
+  while (i < trimmed.length && bareConsumed < BASMALA_BARE.length) {
+    if (!isDiacritic(trimmed.charCodeAt(i))) bareConsumed++;
+    i++;
   }
-  return text;
+  // Also skip any trailing diacritics that belong to the last basmala letter
+  while (i < trimmed.length && isDiacritic(trimmed.charCodeAt(i))) i++;
+
+  return trimmed.slice(i).trimStart();
 }
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
