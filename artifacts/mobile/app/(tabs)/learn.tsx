@@ -12,10 +12,72 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Audio } from "expo-av";
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
 import { getGlobalAyahNumber } from "@/utils/ayahNumbers";
+
+const ORANGE = "#E65100";
+const ORANGE_MID = "#FF8F00";
+
+function FeatureCard({
+  title,
+  subtitle,
+  icon,
+  gradient,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  icon: string;
+  gradient: [string, string];
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [featureStyles.card, { opacity: pressed ? 0.88 : 1 }]}
+    >
+      <LinearGradient
+        colors={gradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={featureStyles.gradient}
+      >
+        <Text style={featureStyles.icon}>{icon}</Text>
+        <View style={featureStyles.textBlock}>
+          <Text style={featureStyles.title}>{title}</Text>
+          <Text style={featureStyles.subtitle}>{subtitle}</Text>
+        </View>
+        <Feather name="chevron-left" size={20} color="rgba(255,255,255,0.8)" />
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
+const featureStyles = StyleSheet.create({
+  card: {
+    borderRadius: 18,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  gradient: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    gap: 14,
+  },
+  icon: { fontSize: 28 },
+  textBlock: { flex: 1, gap: 2 },
+  title: { fontSize: 17, fontWeight: "800", color: "#fff" },
+  subtitle: { fontSize: 12, color: "rgba(255,255,255,0.82)", lineHeight: 18 },
+});
 
 interface TajweedExample {
   arabic: string;
@@ -406,6 +468,7 @@ function CategoryAccordion({ cat }: { cat: TajweedCategory }) {
 export default function LearnScreen() {
   const colors = useColors();
   const t = useTranslations();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 60 : insets.top;
 
@@ -425,6 +488,27 @@ export default function LearnScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
       >
+        {/* ── AI-powered feature cards ── */}
+        <View style={styles.featureSection}>
+          <Text style={[styles.featureSectionTitle, { color: colors.foreground }]}>
+            ميزات تفاعلية
+          </Text>
+          <FeatureCard
+            title="تصحيح التلاوة بالاستماع"
+            subtitle="تلُ وسيكتشف التطبيق الأخطاء ويصحّحها فورًا"
+            icon="🎙"
+            gradient={[ORANGE, ORANGE_MID]}
+            onPress={() => router.push("/quran/correction")}
+          />
+          <FeatureCard
+            title="حفظ القرآن · المصحف الفارغ"
+            subtitle="اختبر حفظك — الآيات مخفية وتظهر عند الإجابة الصحيحة"
+            icon="🧠"
+            gradient={["#1565C0", "#1976D2"]}
+            onPress={() => router.push("/quran/memorize")}
+          />
+        </View>
+
         <Text style={[styles.intro, { color: colors.mutedForeground }]}>
           اضغط على كل قسم لاستعراض أحكامه وأمثلته، مع إمكانية الاستماع إلى الآية المثال.
         </Text>
@@ -439,6 +523,14 @@ export default function LearnScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  featureSection: { gap: 10, marginBottom: 4 },
+  featureSectionTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "right",
+    letterSpacing: 0.3,
+    marginBottom: 2,
+  },
   header: {
     paddingHorizontal: 20,
     paddingBottom: 18,

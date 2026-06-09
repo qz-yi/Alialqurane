@@ -1,0 +1,51 @@
+You are an expert React Native and Expo developer specializing in complex application architectures using Expo Router, TypeScript, and Tailwind CSS (NativeWind). 
+
+I need you to architect and write the full implementation for three major high-end features in our Islamic Application (`quran-azkar-app`). The UI must strictly follow a premium, clean layout using an elegant Orange and White color scheme with smooth transitions.
+
+Here is the technical specification for each feature:
+
+---
+
+### FEATURE 1: AI-Powered Quran Recitation Correction Screen (تصحيح التلاوة بالاستماع)
+- **Navigation Location**: Integrated inside the "Quran Education and Tajweed" (تعليم القرآن وأحكام التلاوة) tab using Expo Router.
+- **Workflow**:
+  1. **Surah Selection**: Display an elegant list/grid of all Quranic Surahs.
+  2. **Recitation Interface**: Once a Surah is selected, display the Quranic text beautifully formatted. At the bottom, render a prominent, premium floating Microphone button (Orange/White theme).
+  3. **Core Logic (Speech-to-Text Comparison)**: 
+     - Integrate a real-time Speech-to-Text mechanism (using or mocking a Whisper API / React Native Voice setup).
+     - As the user recites, the engine must compare the spoken words against the stored Surah JSON data.
+     - To ensure accuracy, the comparison algorithm must normalize the Arabic text (ignoring Tashkeel/diacritics temporarily during matching).
+  4. **Error Handling (Custom Modal)**: If the user mispronounces or skips a word, immediately pause recording and trigger a custom, elegant Modal stating: 
+     "أخطأت في الآية [رقم الآية]، الكلمة: '[الكلمة المخطوءة]' والتصحيح: '[الكلمة الصحيحة]'"
+     The modal must have a "حسناً" (OK) button. Once clicked, the modal closes, and the user can seamlessly resume reading from where they left off until the next error occurs.
+
+---
+
+### FEATURE 2: Quran Memorization & Active Recall Screen (التدريب على الحفظ / المصحف الفارغ)
+- **Button Name**: "حفظ القرآن" (Quran Memorization).
+- **Workflow**:
+  1. **Surah Selection**: User selects the Surah they want to test or revise their memorization on.
+  2. **Blank Quran UI**: Render the Surah page but hide the actual text of the verses. Only display the verse numbers sequentially inside traditional Quranic frames or elegant circles, e.g., `(١) (٢) (٣)`.
+  3. **Verification Logic**: 
+     - The user taps the mic and starts reciting the verse from memory.
+     - If the system detects that the verse was recited correctly, update the local State (`isVisible: true`) to reveal that specific verse instantly in a beautiful green font color inside its frame.
+  4. **"Next Verse" Helper Button (زر ما هي الآية التالية؟)**: 
+     - Render an accessible help button styled in premium white and orange.
+     - If the user gets stuck or forgets the continuation, tapping this button will automatically reveal the text of the *immediate next verse* in an orange hint color, allowing them to read it, remember the sequence, and continue reciting the rest of the Surah from memory.
+
+---
+
+### FEATURE 3: Premium Hijri Calendar Integration (التقويم الهجري)
+- **UI Location**: Place this in a highly visible, contextually perfect area—ideally embedded within the Home Screen Header, right next to or directly below the Next Prayer Time (موعد الأذان القادم) indicator.
+- **Requirements**:
+  - Implement a dynamic Hijri date formatter utilizing a reliable library like `moment-hijri` or standard localization hooks.
+  - It must strictly display full Arabic Islamic month names (e.g., "ذو الحجة", "ذو القعدة", "رمضان") formatted beautifully like: "١ ذو الحجة ١٤٤٧ هـ".
+  - Ensure the layout is responsive, accessible, and updates automatically based on the current physical date.
+
+---
+
+### WHAT TO GENERATE:
+1. Provide a clean directory structure using Expo Router file-based routing conventions (e.g., `app/quran/correction.tsx`, `app/quran/memorize.tsx`).
+2. Write complete, production-ready TypeScript code for the screens and states.
+3. Manage UI states elegantly (`currentVerse`, `isRecording`, `errorModalVisible`, `revealedVerses`).
+4. Ensure all native hooks or imports match React 19 / Expo SDK 54 configurations as defined in our project core.
