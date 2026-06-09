@@ -2,6 +2,8 @@ import { SURAHS } from "@/constants/surahs";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
+import { formatHijri, gregorianToHijri } from "@/utils/hijri";
+import HijriCalendarModal from "@/components/HijriCalendarModal";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -17,31 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// ── Hijri date (tabular Islamic calendar) ───────────────────────────────────
-const HIJRI_MONTHS = [
-  "محرم","صفر","ربيع الأول","ربيع الآخر",
-  "جمادى الأولى","جمادى الآخرة","رجب","شعبان",
-  "رمضان","شوال","ذو القعدة","ذو الحجة",
-];
-
-function toHijriStr(date: Date): string {
-  const d = date.getDate(), m = date.getMonth() + 1, y = date.getFullYear();
-  const a = Math.floor((14 - m) / 12);
-  const yr = y + 4800 - a, mo = m + 12 * a - 3;
-  const jdn = d + Math.floor((153 * mo + 2) / 5) + 365 * yr +
-    Math.floor(yr / 4) - Math.floor(yr / 100) + Math.floor(yr / 400) - 32045;
-  const z = jdn - 1948440 + 10632, n = Math.floor((z - 1) / 10631);
-  const z1 = z - 10631 * n + 354;
-  const j = Math.floor((10985 - z1) / 5316) * Math.floor((50 * z1) / 17719) +
-    Math.floor(z1 / 5670) * Math.floor((43 * z1) / 15238);
-  const z2 = z1 - Math.floor((30 - j) / 15) * Math.floor((17719 * j) / 50) -
-    Math.floor(j / 16) * Math.floor((15238 * j) / 43) + 29;
-  const hM = Math.floor((24 * z2) / 709), hD = z2 - Math.floor((709 * hM) / 24);
-  const hY = 30 * n + j - 30;
-  const AR = "٠١٢٣٤٥٦٧٨٩";
-  const ar = (n: number) => n.toString().replace(/[0-9]/g, (x) => AR[+x]);
-  return `${ar(hD)} ${HIJRI_MONTHS[hM - 1] ?? ""} ${ar(hY)} هـ`;
-}
+const todayHijri = gregorianToHijri(new Date());
 
 export default function QuranScreen() {
   const colors = useColors();
@@ -50,12 +28,12 @@ export default function QuranScreen() {
   const insets = useSafeAreaInsets();
   const { dailyStreak, lastReadDate } = useApp();
   const [search, setSearch] = useState("");
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);
 
   const today = new Date().toISOString().split("T")[0];
   const readToday = lastReadDate === today;
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const hijriDate = toHijriStr(new Date());
 
   const filtered = search.trim()
     ? SURAHS.filter(
@@ -161,11 +139,18 @@ export default function QuranScreen() {
           </Pressable>
         </View>
 
-        {/* Hijri date */}
-        <View style={styles.hijriRow}>
+        {/* Interactive Hijri date — tap to open monthly calendar */}
+        <Pressable
+          onPress={() => setCalendarOpen(true)}
+          style={({ pressed }) => [
+            styles.hijriRow,
+            { opacity: pressed ? 0.75 : 1 },
+          ]}
+        >
           <Feather name="moon" size={12} color="rgba(255,255,255,0.7)" />
-          <Text style={styles.hijriText}>{hijriDate}</Text>
-        </View>
+          <Text style={styles.hijriText}>{formatHijri(todayHijri)}</Text>
+          <Feather name="chevron-down" size={12} color="rgba(255,255,255,0.6)" />
+        </Pressable>
 
         {dailyStreak > 0 && (
           <View style={styles.progressBarBg}>
@@ -216,6 +201,13 @@ export default function QuranScreen() {
           </View>
         }
       />
+
+      {/* Hijri Calendar Modal */}
+      <HijriCalendarModal
+        visible={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+        today={todayHijri}
+      />
     </View>
   );
 }
@@ -253,6 +245,23 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  hijriRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  hijriText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.92)",
+    textAlign: "center",
   },
   progressBarBg: {
     height: 4,
@@ -341,17 +350,5 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-  },
-  hijriRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  hijriText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.88)",
-    textAlign: "center",
   },
 });

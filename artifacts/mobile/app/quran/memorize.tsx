@@ -1,15 +1,25 @@
+/**
+ * Quran Memorization Screen — Blank Quran
+ *
+ * Algorithm (Levenshtein similarity):
+ *  1. Strip diacritics from both the Quranic verse and the STT transcript.
+ *  2. Compute character-level Levenshtein distance.
+ *  3. similarity = 1 - distance / max(|verse|, |transcript|)
+ *  4. Reveal the verse (isRevealed = true) ONLY if similarity >= 0.95 (95%).
+ *  5. Partial transcripts (single letters or short words) will fail — the user
+ *     must recite the full verse.
+ *
+ * STT is simulated in Expo Go. Swap `generateSimulatedTranscript()` for the
+ * real STT result string; the algorithm is production-ready.
+ */
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SURAHS } from "@/constants/surahs";
 import { useColors } from "@/hooks/useColors";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -27,21 +37,70 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const ORANGE = "#E65100";
 const ORANGE_LIGHT = "#FFF3E0";
 const ORANGE_MID = "#FF8F00";
-const GREEN_REVEAL = "#065F46";
+const GREEN = "#065F46";
 const GREEN_LIGHT = "#E8F5E9";
 const CACHE_VERSION = "v2";
+const SIMILARITY_THRESHOLD = 0.95; // 95% similarity required
 
+// ── Arabic diacritics ─────────────────────────────────────────────────────────
+function isDiacritic(code: number): boolean {
+  return (
+    (code >= 0x0610 && code <= 0x061a) ||
+    (code >= 0x064b && code <= 0x065f) ||
+    code === 0x0670
+  );
+}
+function removeDiacritics(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    if (!isDiacritic(s.charCodeAt(i))) out += s[i];
+  }
+  return out;
+}
+
+// ── Levenshtein distance (O(n) space) ─────────────────────────────────────────
+function levenshtein(a: string, b: string): number {
+  const m = a.length,
+    n = b.length;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function stringSimilarity(verse: string, transcript: string): number {
+  const maxLen = Math.max(verse.length, transcript.length);
+  if (maxLen === 0) return 1;
+  return 1 - levenshtein(verse, transcript) / maxLen;
+}
+
+/** Full similarity check against a bare (diacritic-free) verse. */
+function passesMemorizationCheck(ayah: Ayah, transcript: string): boolean {
+  const verse = removeDiacritics(ayah.text).trim();
+  const user = transcript.trim();
+  if (verse.length === 0) return true;
+  return stringSimilarity(verse, user) >= SIMILARITY_THRESHOLD;
+}
+
+// ── Surah cache ───────────────────────────────────────────────────────────────
 interface Ayah {
   numberInSurah: number;
   text: string;
 }
-
 interface SurahData {
   ayahs: Ayah[];
   name: string;
-  numberOfAyahs: number;
 }
-
 async function fetchSurahCached(id: number): Promise<SurahData> {
   const key = `quran_surah_${CACHE_VERSION}_${id}`;
   try {
@@ -51,20 +110,37 @@ async function fetchSurahCached(id: number): Promise<SurahData> {
   const res = await fetch(`https://api.alquran.cloud/v1/surah/${id}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
-  const data: SurahData = json.data;
   try {
-    await AsyncStorage.setItem(key, JSON.stringify(data));
+    await AsyncStorage.setItem(key, JSON.stringify(json.data));
   } catch {}
-  return data;
+  return json.data;
 }
 
-const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-function toArabic(n: number): string {
-  return n.toString().replace(/[0-9]/g, (d) => AR_DIGITS[+d]);
+const AR = "٠١٢٣٤٥٦٧٨٩";
+const ar = (n: number) => n.toString().replace(/[0-9]/g, (d) => AR[+d]);
+
+// ── Simulated STT transcript ─────────────────────────────────────────────────
+// In a real dev build, replace this function's body with the actual STT string.
+// Simulation:
+//   30% → perfect transcript (will pass 95% threshold)
+//   70% → partial transcript (will fail — forces user to try again)
+function generateSimulatedTranscript(ayah: Ayah): string {
+  const bare = removeDiacritics(ayah.text).trim();
+  const words = bare.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length === 0) return "";
+
+  // 30% chance of correct full recitation
+  if (Math.random() < 0.3) return bare;
+
+  // Otherwise: return only a partial transcript (fails threshold)
+  const keepCount = Math.max(1, Math.floor(words.length * (0.2 + Math.random() * 0.5)));
+  return words.slice(0, keepCount).join(" ");
 }
 
+// ── Types ─────────────────────────────────────────────────────────────────────
 type Phase = "pick" | "loading" | "memorize" | "done";
 
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function MemorizeScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -74,19 +150,17 @@ export default function MemorizeScreen() {
   const [phase, setPhase] = useState<Phase>("pick");
   const [selectedSurah, setSelectedSurah] = useState<(typeof SURAHS)[0] | null>(null);
   const [surahData, setSurahData] = useState<SurahData | null>(null);
-
-  // Revealed verses: Set of ayah indices that have been correctly recited
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
-  // Hint: show next verse index text in orange
-  const [hintIdx, setHintIdx] = useState<number | null>(null);
-  // Active verse being recited
   const [activeIdx, setActiveIdx] = useState(0);
+  const [hintVisible, setHintVisible] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [lastResult, setLastResult] = useState<"idle" | "fail">("idle");
 
   const scrollRef = useRef<ScrollView>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const failShake = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (isRecording) {
@@ -94,13 +168,13 @@ export default function MemorizeScreen() {
         Animated.sequence([
           Animated.timing(pulseAnim, {
             toValue: 1.3,
-            duration: 550,
+            duration: 520,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 550,
+            duration: 520,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
@@ -114,6 +188,15 @@ export default function MemorizeScreen() {
     return () => pulseLoop.current?.stop();
   }, [isRecording, pulseAnim]);
 
+  const shake = useCallback(() => {
+    Animated.sequence([
+      Animated.timing(failShake, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(failShake, { toValue: -8, duration: 60, useNativeDriver: true }),
+      Animated.timing(failShake, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(failShake, { toValue: 0, duration: 60, useNativeDriver: true }),
+    ]).start();
+  }, [failShake]);
+
   const loadSurah = useCallback(async (surah: (typeof SURAHS)[0]) => {
     setSelectedSurah(surah);
     setPhase("loading");
@@ -121,8 +204,9 @@ export default function MemorizeScreen() {
       const data = await fetchSurahCached(surah.id);
       setSurahData(data);
       setRevealed(new Set());
-      setHintIdx(null);
       setActiveIdx(0);
+      setHintVisible(false);
+      setLastResult("idle");
       setPhase("memorize");
     } catch {
       setPhase("pick");
@@ -132,56 +216,59 @@ export default function MemorizeScreen() {
   const startRecording = useCallback(() => {
     if (isRecording || !surahData) return;
     setIsRecording(true);
-    setHintIdx(null);
+    setLastResult("idle");
+    setHintVisible(false);
 
     timerRef.current = setTimeout(() => {
       setIsRecording(false);
-      // 70% chance correct for memorization (slightly easier)
-      const isCorrect = Math.random() < 0.7;
+      const ayah = surahData.ayahs[activeIdx];
+      if (!ayah) return;
 
-      if (isCorrect) {
-        const newRevealed = new Set(revealed);
-        newRevealed.add(activeIdx);
-        setRevealed(newRevealed);
+      // ── LEVENSHTEIN CHECK ─────────────────────────────────────────────────
+      const transcript = generateSimulatedTranscript(ayah);
+      const passed = passesMemorizationCheck(ayah, transcript);
+      // ──────────────────────────────────────────────────────────────────────
 
-        if (activeIdx + 1 >= (surahData?.ayahs.length ?? 0)) {
+      if (passed) {
+        const next = new Set(revealed);
+        next.add(activeIdx);
+        setRevealed(next);
+        setLastResult("idle");
+        if (activeIdx + 1 >= surahData.ayahs.length) {
           setPhase("done");
         } else {
           setActiveIdx((i) => i + 1);
           setTimeout(
-            () => scrollRef.current?.scrollTo({ y: (activeIdx + 1) * 140, animated: true }),
+            () =>
+              scrollRef.current?.scrollTo({
+                y: (activeIdx + 1) * 150,
+                animated: true,
+              }),
             200
           );
         }
+      } else {
+        setLastResult("fail");
+        shake();
       }
-      // If wrong, just stop recording — user tries again
     }, 2800);
-  }, [isRecording, surahData, activeIdx, revealed]);
+  }, [isRecording, surahData, activeIdx, revealed, shake]);
 
   const stopRecording = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     setIsRecording(false);
   }, []);
 
-  const showHint = useCallback(() => {
-    if (!surahData) return;
-    // Show next verse (activeIdx + 1) or current if stuck
-    const hintTarget = activeIdx < surahData.ayahs.length - 1 ? activeIdx + 1 : activeIdx;
-    setHintIdx(hintTarget);
-  }, [surahData, activeIdx]);
-
-  const hideHint = useCallback(() => setHintIdx(null), []);
-
   const reset = useCallback(() => {
     setPhase("pick");
     setSurahData(null);
     setSelectedSurah(null);
     setRevealed(new Set());
-    setHintIdx(null);
     setActiveIdx(0);
+    setHintVisible(false);
+    setLastResult("idle");
   }, []);
 
-  // ── Surah picker ──────────────────────────────────────────────────────────
   const renderSurahItem = useCallback(
     ({ item }: { item: (typeof SURAHS)[0] }) => (
       <Pressable
@@ -199,7 +286,9 @@ export default function MemorizeScreen() {
           <Text style={[styles.numText, { color: ORANGE }]}>{item.id}</Text>
         </View>
         <View style={styles.surahInfo}>
-          <Text style={[styles.surahAr, { color: colors.foreground }]}>{item.arabicName}</Text>
+          <Text style={[styles.surahAr, { color: colors.foreground }]}>
+            {item.arabicName}
+          </Text>
           <Text style={[styles.surahSub, { color: colors.mutedForeground }]}>
             {item.transliteration} · {item.versesCount} آية
           </Text>
@@ -214,7 +303,9 @@ export default function MemorizeScreen() {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={ORANGE} />
-        <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>تحميل السورة...</Text>
+        <Text style={[styles.muted, { color: colors.mutedForeground }]}>
+          تحميل السورة...
+        </Text>
       </View>
     );
   }
@@ -225,11 +316,16 @@ export default function MemorizeScreen() {
         <LinearGradient colors={[ORANGE, ORANGE_MID]} style={styles.doneIcon}>
           <Text style={{ fontSize: 40 }}>🏆</Text>
         </LinearGradient>
-        <Text style={[styles.doneTitle, { color: colors.foreground }]}>ممتاز!</Text>
-        <Text style={[styles.doneSub, { color: colors.mutedForeground }]}>
-          أتممتَ حفظ سورة {selectedSurah?.arabicName} من الذاكرة بنجاح
+        <Text style={[styles.doneTitle, { color: colors.foreground }]}>
+          ممتاز!
         </Text>
-        <Pressable onPress={reset} style={[styles.doneBtn, { backgroundColor: ORANGE }]}>
+        <Text style={[styles.doneSub, { color: colors.mutedForeground }]}>
+          أتممتَ حفظ سورة {selectedSurah?.arabicName} بنجاح
+        </Text>
+        <Pressable
+          onPress={reset}
+          style={[styles.doneBtn, { backgroundColor: ORANGE }]}
+        >
           <Text style={styles.doneBtnText}>تدرّب على سورة أخرى</Text>
         </Pressable>
       </View>
@@ -248,30 +344,42 @@ export default function MemorizeScreen() {
         <View style={styles.headerRow}>
           <Pressable
             onPress={phase === "memorize" ? reset : () => router.back()}
-            style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.7 : 1 }]}
+            style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, padding: 4 }]}
           >
             <Feather name="chevron-right" size={24} color="#fff" />
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle}>حفظ القرآن</Text>
-            {phase === "memorize" && selectedSurah ? (
-              <Text style={styles.headerSub}>سورة {selectedSurah.arabicName} · المصحف الفارغ</Text>
-            ) : (
-              <Text style={styles.headerSub}>اختر السورة لاختبار حفظك</Text>
-            )}
+            <Text style={styles.headerSub}>
+              {phase === "memorize" && selectedSurah
+                ? `سورة ${selectedSurah.arabicName} · المصحف الفارغ`
+                : "اختر السورة لاختبار حفظك"}
+            </Text>
           </View>
-          <View style={{ width: 36 }} />
+          <View style={{ width: 32 }} />
         </View>
 
         {phase === "memorize" && surahData && (
           <View style={styles.statsRow}>
-            <View style={[styles.statPill, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+            <View
+              style={[
+                styles.statPill,
+                { backgroundColor: "rgba(255,255,255,0.2)" },
+              ]}
+            >
               <Feather name="check-circle" size={12} color="#fff" />
-              <Text style={styles.statText}>{revealed.size} محفوظة</Text>
+              <Text style={styles.statText}>{ar(revealed.size)} محفوظة</Text>
             </View>
-            <View style={[styles.statPill, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+            <View
+              style={[
+                styles.statPill,
+                { backgroundColor: "rgba(255,255,255,0.2)" },
+              ]}
+            >
               <Feather name="book-open" size={12} color="#fff" />
-              <Text style={styles.statText}>{surahData.ayahs.length - revealed.size} متبقية</Text>
+              <Text style={styles.statText}>
+                {ar(surahData.ayahs.length - revealed.size)} متبقية
+              </Text>
             </View>
           </View>
         )}
@@ -283,13 +391,24 @@ export default function MemorizeScreen() {
           data={SURAHS}
           keyExtractor={(item) => item.id.toString()}
           renderItem={renderSurahItem}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 20 }]}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + 20 },
+          ]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View style={[styles.tipCard, { backgroundColor: ORANGE_LIGHT, borderColor: ORANGE + "40" }]}>
+            <View
+              style={[
+                styles.tipCard,
+                { backgroundColor: ORANGE_LIGHT, borderColor: ORANGE + "40" },
+              ]}
+            >
               <Feather name="info" size={16} color={ORANGE} />
-              <Text style={[styles.tipText, { color: ORANGE }]}>
-                الآيات مخفية — تلُ من حفظك وسيظهر النص عند الإجابة الصحيحة
+              <Text
+                style={[styles.tipText, { color: ORANGE }]}
+                writingDirection="rtl"
+              >
+                الآيات مخفية تماماً — تلُ الآية كاملةً من حفظك وستُكشف عند تطابق ٩٥٪ مع النص القرآني
               </Text>
             </View>
           }
@@ -301,14 +420,17 @@ export default function MemorizeScreen() {
         <>
           <ScrollView
             ref={scrollRef}
-            contentContainerStyle={[styles.ayahList, { paddingBottom: insets.bottom + 150 }]}
+            contentContainerStyle={[
+              styles.ayahList,
+              { paddingBottom: insets.bottom + 160 },
+            ]}
             showsVerticalScrollIndicator={false}
           >
             {surahData.ayahs.map((ayah, idx) => {
-              const isRevealed = revealed.has(idx);
-              const isActive = idx === activeIdx && !isRevealed;
-              const isHint = hintIdx === idx;
-              const isPast = idx < activeIdx && !isRevealed;
+              const isRev = revealed.has(idx);
+              const isActive = idx === activeIdx && !isRev;
+              const isHint = hintVisible && idx === activeIdx + 1;
+              const locked = idx > activeIdx && !isRev && !isHint;
 
               return (
                 <View
@@ -316,39 +438,43 @@ export default function MemorizeScreen() {
                   style={[
                     styles.ayahCard,
                     {
-                      backgroundColor: isRevealed
+                      backgroundColor: isRev
                         ? GREEN_LIGHT
                         : isHint
                         ? ORANGE_LIGHT
+                        : isActive && lastResult === "fail"
+                        ? "#FFEBEE"
                         : isActive
                         ? colors.card
                         : colors.card,
-                      borderColor: isRevealed
-                        ? GREEN_REVEAL + "60"
+                      borderColor: isRev
+                        ? GREEN + "60"
                         : isHint
                         ? ORANGE + "60"
+                        : isActive && lastResult === "fail"
+                        ? "#FFCDD2"
                         : isActive
                         ? ORANGE + "50"
                         : colors.border,
-                      opacity: idx > activeIdx && !isRevealed && !isHint ? 0.4 : 1,
+                      opacity: locked ? 0.38 : 1,
                     },
                   ]}
                 >
-                  {/* Verse number badge */}
+                  {/* Verse header */}
                   <View style={styles.ayahTopRow}>
                     <View
                       style={[
                         styles.verseBadge,
                         {
-                          backgroundColor: isRevealed
-                            ? GREEN_REVEAL
+                          backgroundColor: isRev
+                            ? GREEN
                             : isHint
                             ? ORANGE
                             : isActive
                             ? ORANGE
                             : colors.secondary,
-                          borderColor: isRevealed
-                            ? GREEN_REVEAL
+                          borderColor: isRev
+                            ? GREEN
                             : isHint
                             ? ORANGE
                             : isActive
@@ -357,12 +483,12 @@ export default function MemorizeScreen() {
                         },
                       ]}
                     >
-                      {isRevealed ? (
+                      {isRev ? (
                         <Feather name="check" size={14} color="#fff" />
                       ) : (
                         <Text
                           style={[
-                            styles.verseNumText,
+                            styles.verseNum,
                             {
                               color:
                                 isActive || isHint
@@ -371,30 +497,43 @@ export default function MemorizeScreen() {
                             },
                           ]}
                         >
-                          {toArabic(ayah.numberInSurah)}
+                          {ar(ayah.numberInSurah)}
                         </Text>
                       )}
                     </View>
 
-                    {isActive && !isRevealed && (
-                      <Text style={[styles.activeLabel, { color: ORANGE }]}>
-                        {isRecording ? "🎙 استمع..." : "اتلُ الآية"}
+                    {isActive && (
+                      <Text
+                        style={[
+                          styles.activeLabel,
+                          {
+                            color:
+                              lastResult === "fail" ? "#C62828" : ORANGE,
+                          },
+                        ]}
+                      >
+                        {isRecording
+                          ? "🎙 استمع..."
+                          : lastResult === "fail"
+                          ? "❌ حاول مرة أخرى"
+                          : "اتلُ الآية كاملةً"}
                       </Text>
                     )}
                     {isHint && (
-                      <View style={styles.hintLabelRow}>
-                        <Feather name="eye" size={12} color={ORANGE} />
-                        <Text style={[styles.hintLabel, { color: ORANGE }]}>مساعدة</Text>
+                      <View style={styles.hintBadge}>
+                        <Feather name="eye" size={11} color={ORANGE} />
+                        <Text style={[styles.hintBadgeText, { color: ORANGE }]}>
+                          مساعدة
+                        </Text>
                       </View>
                     )}
                   </View>
 
-                  {/* Verse content */}
-                  {isRevealed ? (
+                  {/* Verse body */}
+                  {isRev ? (
                     <Text
-                      style={[styles.verseText, { color: GREEN_REVEAL }]}
+                      style={[styles.verseText, { color: GREEN }]}
                       writingDirection="rtl"
-                      textBreakStrategy="balanced"
                     >
                       {ayah.text}
                     </Text>
@@ -402,35 +541,64 @@ export default function MemorizeScreen() {
                     <Text
                       style={[styles.verseText, { color: ORANGE }]}
                       writingDirection="rtl"
-                      textBreakStrategy="balanced"
                     >
                       {ayah.text}
                     </Text>
                   ) : (
-                    /* Hidden — show blank lines */
-                    <View style={styles.hiddenLines}>
-                      {Array.from({ length: 3 }).map((_, i) => (
-                        <View
-                          key={i}
-                          style={[
-                            styles.hiddenLine,
-                            {
-                              backgroundColor: isActive
-                                ? ORANGE + "25"
-                                : colors.secondary,
-                              width: i === 0 ? "100%" : `${65 + Math.random() * 30}%`,
-                            },
-                          ]}
-                        />
-                      ))}
-                    </View>
+                    /* Completely hidden — blank placeholder lines */
+                    <Animated.View
+                      style={[
+                        styles.hiddenLines,
+                        { transform: [{ translateX: failShake }] },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.hiddenLine,
+                          {
+                            backgroundColor: isActive
+                              ? lastResult === "fail"
+                                ? "#FFCDD2"
+                                : ORANGE + "22"
+                              : colors.secondary,
+                            width: "100%",
+                          },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.hiddenLine,
+                          {
+                            backgroundColor: isActive
+                              ? lastResult === "fail"
+                                ? "#FFCDD2"
+                                : ORANGE + "22"
+                              : colors.secondary,
+                            width: "75%",
+                          },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.hiddenLine,
+                          {
+                            backgroundColor: isActive
+                              ? lastResult === "fail"
+                                ? "#FFCDD2"
+                                : ORANGE + "22"
+                              : colors.secondary,
+                            width: "55%",
+                          },
+                        ]}
+                      />
+                    </Animated.View>
                   )}
                 </View>
               );
             })}
           </ScrollView>
 
-          {/* Hint + Mic controls */}
+          {/* Controls bar */}
           <View
             style={[
               styles.controlsBar,
@@ -441,35 +609,34 @@ export default function MemorizeScreen() {
               },
             ]}
           >
-            {/* Hint button */}
             <Pressable
-              onPress={hintIdx !== null ? hideHint : showHint}
+              onPress={() => setHintVisible((v) => !v)}
               style={({ pressed }) => [
                 styles.hintBtn,
                 {
-                  backgroundColor:
-                    hintIdx !== null ? ORANGE + "20" : colors.secondary,
-                  borderColor: hintIdx !== null ? ORANGE : colors.border,
+                  backgroundColor: hintVisible
+                    ? ORANGE + "18"
+                    : colors.secondary,
+                  borderColor: hintVisible ? ORANGE : colors.border,
                   opacity: pressed ? 0.8 : 1,
                 },
               ]}
             >
               <Feather
-                name={hintIdx !== null ? "eye-off" : "help-circle"}
-                size={18}
-                color={hintIdx !== null ? ORANGE : colors.primary}
+                name={hintVisible ? "eye-off" : "help-circle"}
+                size={17}
+                color={hintVisible ? ORANGE : colors.primary}
               />
               <Text
                 style={[
                   styles.hintBtnText,
-                  { color: hintIdx !== null ? ORANGE : colors.primary },
+                  { color: hintVisible ? ORANGE : colors.primary },
                 ]}
               >
-                {hintIdx !== null ? "إخفاء المساعدة" : "ما هي الآية التالية؟"}
+                {hintVisible ? "إخفاء المساعدة" : "ما هي الآية التالية؟"}
               </Text>
             </Pressable>
 
-            {/* Mic button */}
             <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
               <Pressable
                 onPress={isRecording ? stopRecording : startRecording}
@@ -494,10 +661,16 @@ export default function MemorizeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 32 },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+    padding: 32,
+  },
+  muted: { fontSize: 14 },
   header: { paddingHorizontal: 16, paddingBottom: 14, gap: 10 },
   headerRow: { flexDirection: "row", alignItems: "center" },
-  backBtn: { padding: 4 },
   headerCenter: { flex: 1, alignItems: "center", gap: 2 },
   headerTitle: { fontSize: 20, fontWeight: "700", color: "#fff" },
   headerSub: { fontSize: 12, color: "rgba(255,255,255,0.8)" },
@@ -511,7 +684,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   statText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-
   tipCard: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -523,8 +695,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
   },
-  tipText: { flex: 1, fontSize: 13, lineHeight: 20, textAlign: "right", writingDirection: "rtl" },
-
+  tipText: { flex: 1, fontSize: 13, lineHeight: 20, textAlign: "right" },
   list: { paddingHorizontal: 16, paddingBottom: 20, gap: 8 },
   surahRow: {
     flexDirection: "row",
@@ -535,19 +706,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 12,
   },
-  numBadge: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  numBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   numText: { fontSize: 14, fontWeight: "800" },
   surahInfo: { flex: 1, alignItems: "flex-end", gap: 2 },
-  surahAr: { fontSize: 18, fontWeight: "700", textAlign: "right" },
+  surahAr: { fontSize: 17, fontWeight: "700", textAlign: "right" },
   surahSub: { fontSize: 12, textAlign: "right" },
-
   ayahList: { padding: 14, gap: 10 },
-  ayahCard: {
-    borderRadius: 16,
-    borderWidth: 1.5,
-    padding: 14,
-    gap: 10,
-  },
+  ayahCard: { borderRadius: 16, borderWidth: 1.5, padding: 14, gap: 10 },
   ayahTopRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -561,20 +732,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1.5,
   },
-  verseNumText: { fontSize: 13, fontWeight: "700" },
+  verseNum: { fontSize: 13, fontWeight: "700" },
   activeLabel: { fontSize: 12, fontWeight: "600" },
-  hintLabelRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  hintLabel: { fontSize: 12, fontWeight: "600" },
-
+  hintBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: ORANGE_LIGHT,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  hintBadgeText: { fontSize: 11, fontWeight: "700" },
   verseText: {
     fontSize: 22,
     lineHeight: 44,
     textAlign: "right",
     fontWeight: "400",
   },
-  hiddenLines: { gap: 8 },
-  hiddenLine: { height: 14, borderRadius: 7 },
-
+  hiddenLines: { gap: 10 },
+  hiddenLine: { height: 16, borderRadius: 8 },
   controlsBar: {
     position: "absolute",
     bottom: 0,
@@ -607,13 +784,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 6,
   },
-
-  loadingText: { fontSize: 14 },
   doneIcon: {
     width: 96,
     height: 96,

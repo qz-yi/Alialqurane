@@ -1,0 +1,30 @@
+The features were integrated successfully, but the logic and matching algorithms are inaccurate. Please completely refactor the business logic for the three features in our Expo / React Native TypeScript app to match the following strict criteria:
+
+---
+
+### 1. REFACTOR: Quran Recitation Correction Logic (Strict Word-by-Word Matching)
+- **Current Bug**: If I read even a single word correctly, or if I read completely wrong, the system falsely marks the entire verse as correct and does not trigger the error modal.
+- **New Strict Logic Requirements**:
+  1. **Strict Array Comparison**: Instead of using checking methods like `includes()`, split both the Quranic verse and the user's Speech-to-Text (STT) output into arrays of individual words: `const verseWords = normalizedVerse.split(' ')`.
+  2. **Sequence & Completeness**: The algorithm must track word-by-word sequence. The verse should ONLY be marked as correct if the user recites at least 85% to 90% of the exact words of that specific verse sequentially.
+  3. **Exact Error Tracking**: Loop through the words. If the user misses a major word or replaces it with a completely different word, immediately capture that specific index. Stop the recording and trigger the Custom Modal instantly showing: "أخطأت في الآية [X]، الكلمة: [الكلمة المخطوءة أو المفقودة]، التصحيح: [الكلمة القرآنية الصحيحة]".
+
+---
+
+### 2. REFACTOR: Quran Memorization Logic (Full Verse Requirement)
+- **Current Bug**: If I pronounce just a single letter or word, the entire blank verse reveals itself instantly.
+- **New Strict Logic Requirements**:
+  1. **Disable Partial Reveals**: The hidden verse must remain completely blank (only the verse number circle visible) until the user finishes reciting the *entire* verse down to the very last word/letter.
+  2. **Levenstein Distance or High Threshold Matching**: Implement a text similarity threshold (like Levenshtein Distance or counting exact matched word counts). The state `isVisible` must only switch to `true` if the similarity ratio between the input text and the target verse is above 95%.
+  3. Keep the "Next Verse" (زر ما هي الآية التالية؟) working as intended, showing the next verse in an orange hint color upon click.
+
+---
+
+### 3. REFACTOR: Hijri Calendar (Interactive Monthly View & Swiping)
+- **Current Bug**: The Hijri date is static and only displays the current day. I cannot browse months.
+- **New UI/UX Requirements**:
+  1. **Interactive Modal/Dropdown**: When the user clicks on the Hijri date header, open a beautiful, full-screen or half-screen sheet containing a Monthly Hijri Calendar grid.
+  2. **Horizontal/Vertical Swiping**: Implement swiping or navigation arrows (`<` and `>`) to allow the user to scroll smoothly between months (e.g., transitioning from ذو القعدة to ذو الحجة).
+  3. The grid must render the days of the Hijri month accurately so the user can easily explore any previous or upcoming date in the Hijri calendar.
+
+Please regenerate the corrected components/hooks with this production-grade, highly precise logical flow.
