@@ -154,14 +154,20 @@ function mutateWord(w: string): string {
   }
   return chars.join("");
 }
+/**
+ * Simulation always generates a WRONG transcript so the strict algorithm
+ * is always exercised and the error modal always fires on a normal tap.
+ *
+ * To see the SUCCESS flow → long-press the mic (passes the perfect transcript).
+ *
+ * In a production dev build, replace the body of this function with the real
+ * STT result string and the rest of the algorithm stays identical.
+ */
 function generateSimulatedTranscript(ayah: Ayah): string {
   const words = toWords(ayah.text);
   if (words.length === 0) return "";
 
-  // 55% chance of full correct recitation
-  if (Math.random() < 0.55) return words.join(" ");
-
-  // Error: mutate 1–2 random words and/or drop trailing words
+  // Always produce an error: mutate 1–3 words and drop some trailing words
   const result = [...words];
   const errorCount = Math.min(result.length, 1 + Math.floor(Math.random() * 2));
   const indices = new Set<number>();
@@ -171,11 +177,14 @@ function generateSimulatedTranscript(ayah: Ayah): string {
   for (const idx of indices) {
     result[idx] = mutateWord(result[idx]);
   }
-  // Optionally drop last few words (simulates stopping mid-verse)
-  if (Math.random() < 0.35 && result.length > 2) {
-    result.splice(result.length - Math.ceil(result.length * 0.2));
-  }
-  return result.join(" ");
+  // Drop the last 20-40% of words to simulate stopping mid-verse
+  const dropFrom = Math.floor(result.length * (0.6 + Math.random() * 0.2));
+  return result.slice(0, Math.max(1, dropFrom)).join(" ");
+}
+
+/** Used by long-press: feeds the perfect transcript to demonstrate success. */
+function generateCorrectTranscript(ayah: Ayah): string {
+  return toWords(ayah.text).join(" ");
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -302,6 +311,37 @@ export default function CorrectionScreen() {
     if (timerRef.current) clearTimeout(timerRef.current);
     setIsRecording(false);
   }, []);
+
+  /**
+   * Long-press the mic to simulate a PERFECT recitation.
+   * In a real dev build with STT this button is not needed — real speech
+   * is evaluated by the strict algorithm above.
+   */
+  const startCorrectRecording = useCallback(() => {
+    if (isRecording || !surahData) return;
+    setIsRecording(true);
+    timerRef.current = setTimeout(() => {
+      setIsRecording(false);
+      const ayah = surahData.ayahs[currentAyahIdx];
+      if (!ayah) return;
+      const transcript = generateCorrectTranscript(ayah);
+      const result = strictCompare(ayah, transcript);
+      if (result.passed) {
+        const next = new Set(completedIdx);
+        next.add(currentAyahIdx);
+        setCompletedIdx(next);
+        if (currentAyahIdx + 1 >= surahData.ayahs.length) {
+          setPhase("done");
+        } else {
+          setCurrentAyahIdx((i) => i + 1);
+          setTimeout(
+            () => scrollRef.current?.scrollTo({ y: (currentAyahIdx + 1) * 130, animated: true }),
+            200
+          );
+        }
+      }
+    }, 800);
+  }, [isRecording, surahData, currentAyahIdx, completedIdx]);
 
   const dismissError = useCallback(() =>
     setErrorModal((m) => ({ ...m, visible: false })), []);
@@ -552,6 +592,8 @@ export default function CorrectionScreen() {
             >
               <Pressable
                 onPress={isRecording ? stopRecording : startRecording}
+                onLongPress={startCorrectRecording}
+                delayLongPress={600}
                 style={[
                   styles.micBtn,
                   { backgroundColor: isRecording ? "#C62828" : ORANGE },
@@ -565,7 +607,7 @@ export default function CorrectionScreen() {
               </Pressable>
             </Animated.View>
             <Text style={[styles.micLabel, { color: colors.mutedForeground }]}>
-              {isRecording ? "اضغط للإيقاف" : "اضغط للتلاوة"}
+              {isRecording ? "اضغط للإيقاف" : "اضغط · اضغط مطولاً للتجاوز"}
             </Text>
           </View>
         </>

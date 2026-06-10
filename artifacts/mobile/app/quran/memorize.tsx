@@ -119,22 +119,30 @@ async function fetchSurahCached(id: number): Promise<SurahData> {
 const AR = "٠١٢٣٤٥٦٧٨٩";
 const ar = (n: number) => n.toString().replace(/[0-9]/g, (d) => AR[+d]);
 
-// ── Simulated STT transcript ─────────────────────────────────────────────────
-// In a real dev build, replace this function's body with the actual STT string.
-// Simulation:
-//   30% → perfect transcript (will pass 95% threshold)
-//   70% → partial transcript (will fail — forces user to try again)
+// ── Simulated STT transcripts ─────────────────────────────────────────────────
+/**
+ * Normal tap → always generates a PARTIAL transcript so the Levenshtein check
+ * always fails (< 95% similarity) and the verse stays hidden.
+ *
+ * Long-press mic → calls generateCorrectTranscript() which feeds the exact
+ * verse text so you can observe the reveal/success flow.
+ *
+ * In a production dev build, replace the body of generateSimulatedTranscript()
+ * with the actual STT result string; the algorithm stays identical.
+ */
 function generateSimulatedTranscript(ayah: Ayah): string {
   const bare = removeDiacritics(ayah.text).trim();
   const words = bare.split(/\s+/).filter((w) => w.length > 0);
   if (words.length === 0) return "";
 
-  // 30% chance of correct full recitation
-  if (Math.random() < 0.3) return bare;
-
-  // Otherwise: return only a partial transcript (fails threshold)
-  const keepCount = Math.max(1, Math.floor(words.length * (0.2 + Math.random() * 0.5)));
+  // Always return only a partial slice — will never reach 95% similarity
+  const keepCount = Math.max(1, Math.floor(words.length * (0.15 + Math.random() * 0.35)));
   return words.slice(0, keepCount).join(" ");
+}
+
+/** Long-press: feeds the perfect verse to demonstrate the reveal flow. */
+function generateCorrectTranscript(ayah: Ayah): string {
+  return removeDiacritics(ayah.text).trim();
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -258,6 +266,39 @@ export default function MemorizeScreen() {
     if (timerRef.current) clearTimeout(timerRef.current);
     setIsRecording(false);
   }, []);
+
+  /**
+   * Long-press the mic to simulate a PERFECT recitation (demo only).
+   * In a real dev build with STT this button is not needed.
+   */
+  const startCorrectRecording = useCallback(() => {
+    if (isRecording || !surahData) return;
+    setIsRecording(true);
+    setLastResult("idle");
+    setHintVisible(false);
+    timerRef.current = setTimeout(() => {
+      setIsRecording(false);
+      const ayah = surahData.ayahs[activeIdx];
+      if (!ayah) return;
+      const transcript = generateCorrectTranscript(ayah);
+      const passed = passesMemorizationCheck(ayah, transcript);
+      if (passed) {
+        const next = new Set(revealed);
+        next.add(activeIdx);
+        setRevealed(next);
+        setLastResult("idle");
+        if (activeIdx + 1 >= surahData.ayahs.length) {
+          setPhase("done");
+        } else {
+          setActiveIdx((i) => i + 1);
+          setTimeout(
+            () => scrollRef.current?.scrollTo({ y: (activeIdx + 1) * 150, animated: true }),
+            200
+          );
+        }
+      }
+    }, 800);
+  }, [isRecording, surahData, activeIdx, revealed]);
 
   const reset = useCallback(() => {
     setPhase("pick");
@@ -640,6 +681,8 @@ export default function MemorizeScreen() {
             <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
               <Pressable
                 onPress={isRecording ? stopRecording : startRecording}
+                onLongPress={startCorrectRecording}
+                delayLongPress={600}
                 style={[
                   styles.micBtn,
                   { backgroundColor: isRecording ? "#C62828" : ORANGE },
