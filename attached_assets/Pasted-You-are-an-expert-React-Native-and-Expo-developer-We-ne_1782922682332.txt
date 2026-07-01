@@ -1,0 +1,21 @@
+You are an expert React Native and Expo developer. We need to refactor and fix several core issues in our Quran app. Please perform the following tasks sequentially:
+
+1. [Quran Text Layout & Source]:
+   - Replace the current vertical Quran text view with an authentic, responsive layout that mimics the traditional Uthmani script pages (refer to the layout style in "1000079146.jpg"). 
+   - Instead of a single vertical text list, render sentences aligned properly with verse end-markers (Ayah glyph symbols containing numbers) flowing naturally as a continuous page text block.
+   - Use a clean Uthmani API or a well-structured local JSON (like Tanzil metadata) and apply a high-quality Islamic font (e.g., Amiri or Me Quran) to make it look like an authentic Mushaf.
+
+2. [Audio Repetition Bug Fix]:
+   - Locate the onPress sound trigger on verses/words.
+   - Fix the multi-trigger glitch: Implement a debounce mechanism or check if the audio player state is already loading/playing for that specific ID. 
+   - Prevent overlapping or spamming audio clips if the user presses a verse multiple times rapidly. It must only play once per single deliberate trigger.
+
+3. [Compass Accuracy & Optimization]:
+   - The compass becomes sluggish and inaccurate when built into an APK. Optimize the device sensors integration (expo-sensors / Magnetometer).
+   - Add a low-pass filter to smooth out sensor spikes and ensure continuous, reactive, and accurate Qibla degree calculation without draining resources.
+
+4. [Voice Recognition & Memorization Fix]:
+   - In the audio listening/memorization verification section: Fix the voice recognition logic. Currently, triggering the microphone instantly registers a failure event even before the user starts speaking.
+   - Add a proper timeout buffer and accurately verify the transcribed speech status from the speech-to-text API before grading it as incorrect.
+
+Please review the codebase, apply these fixes cleanly, and ensure the app builds smoothly without any broken hooks or dependencies.

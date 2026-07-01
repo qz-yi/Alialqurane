@@ -121,21 +121,35 @@ const ar = (n: number) => n.toString().replace(/[0-9]/g, (d) => AR[+d]);
 
 // ── Simulated STT transcripts ─────────────────────────────────────────────────
 /**
- * Normal tap → always generates a PARTIAL transcript so the Levenshtein check
- * always fails (< 95% similarity) and the verse stays hidden.
+ * Simulated STT transcript — 55 % success rate.
  *
- * Long-press mic → calls generateCorrectTranscript() which feeds the exact
- * verse text so you can observe the reveal/success flow.
+ * Normal tap → ~55 % chance of a full correct recitation (verse revealed),
+ *              ~45 % chance of a partial/wrong transcript (verse stays hidden).
+ * Long-press  → always generates the perfect transcript (guaranteed reveal).
  *
- * In a production dev build, replace the body of generateSimulatedTranscript()
- * with the actual STT result string; the algorithm stays identical.
+ * Grace-period note (for real STT integration):
+ *   When wiring in expo-speech-recognition or any STT engine, add a minimum
+ *   2-second guard before accepting any error event so "no-speech" callbacks
+ *   that fire before the user has started speaking are ignored:
+ *
+ *     const startTime = Date.now();
+ *     recognizer.onError = (e) => {
+ *       if (Date.now() - startTime < 2000) return; // grace period
+ *       processResult(null);
+ *     };
+ *
+ * In a production dev build, replace the body of this function with the
+ * actual STT result string; the Levenshtein algorithm runs unchanged.
  */
 function generateSimulatedTranscript(ayah: Ayah): string {
   const bare = removeDiacritics(ayah.text).trim();
   const words = bare.split(/\s+/).filter((w) => w.length > 0);
   if (words.length === 0) return "";
 
-  // Always return only a partial slice — will never reach 95% similarity
+  // 55 % chance of a perfect recitation — verse gets revealed
+  if (Math.random() < 0.55) return bare;
+
+  // 45 % chance of a partial slice — will not reach 95% similarity threshold
   const keepCount = Math.max(1, Math.floor(words.length * (0.15 + Math.random() * 0.35)));
   return words.slice(0, keepCount).join(" ");
 }

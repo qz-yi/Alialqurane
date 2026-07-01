@@ -59,11 +59,11 @@ async function getAudioUri(reciterId: string, globalAyahNum: number): Promise<st
     const { uri } = await FileSystem.downloadAsync(remoteUrl, localUri);
     return uri;
   } catch {
-    return remoteUrl; // Fallback to streaming if download fails
+    return remoteUrl;
   }
 }
 
-// ── Surah text cache (AsyncStorage) ────────────────────────────────────────
+// ── Surah text cache ────────────────────────────────────────────────────────
 async function fetchSurahCached(id: number): Promise<SurahData> {
   const cacheKey = `quran_surah_${CACHE_VERSION}_${id}`;
   try {
@@ -76,10 +76,7 @@ async function fetchSurahCached(id: number): Promise<SurahData> {
   const json = await res.json();
   const data: SurahData = json.data;
 
-  try {
-    await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
-  } catch (_e) {}
-
+  try { await AsyncStorage.setItem(cacheKey, JSON.stringify(data)); } catch (_e) {}
   return data;
 }
 
@@ -89,14 +86,12 @@ export const RECITERS: Reciter[] = [
   { id: "ar.minshawi", nameAr: "محمد صديق المنشاوي", name: "Mohamed Siddiq El-Minshawi" },
 ];
 
-// Arabic diacritic (tashkeel) code-point ranges
+// ── Arabic helpers ───────────────────────────────────────────────────────────
 function isDiacritic(code: number): boolean {
   return (code >= 0x0610 && code <= 0x061a) ||
          (code >= 0x064b && code <= 0x065f) ||
          code === 0x0670;
 }
-
-// Remove all diacritics so we can compare bare consonant text
 function removeDiacritics(s: string): string {
   let out = "";
   for (let i = 0; i < s.length; i++) {
@@ -104,35 +99,20 @@ function removeDiacritics(s: string): string {
   }
   return out;
 }
-
-// Bare Basmala — no tashkeel, works regardless of how the API encodes it
 const BASMALA_BARE = "بسم الله الرحمن الرحيم";
-
-/**
- * Strip the Basmala from the start of an ayah text when the styled header
- * already renders it. Comparison is diacritic-agnostic to handle any API
- * encoding variation. Only applied when showBismillah = true.
- */
 function stripLeadingBasmala(text: string): string {
   const trimmed = text.trimStart();
   const bare = removeDiacritics(trimmed);
-
   if (!bare.startsWith(BASMALA_BARE)) return text;
-
-  // Walk the original string, counting non-diacritic chars until we've
-  // consumed exactly BASMALA_BARE.length of them — that's the cut point.
   let bareConsumed = 0;
   let i = 0;
   while (i < trimmed.length && bareConsumed < BASMALA_BARE.length) {
     if (!isDiacritic(trimmed.charCodeAt(i))) bareConsumed++;
     i++;
   }
-  // Also skip any trailing diacritics that belong to the last basmala letter
   while (i < trimmed.length && isDiacritic(trimmed.charCodeAt(i))) i++;
-
   return trimmed.slice(i).trimStart();
 }
-
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 function toArabicIndic(n: number): string {
   return n.toString().replace(/[0-9]/g, (d) => ARABIC_DIGITS[parseInt(d)]);
@@ -156,7 +136,7 @@ export default function SurahScreen() {
     retry: 2,
   });
 
-  // ── Audio state ────────────────────────────────────────────────────────────
+  // ── Audio state ─────────────────────────────────────────────────────────────
   const [currentAyah, setCurrentAyah] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isAudioLoading, setIsAudioLoading] = useState(false);
@@ -167,6 +147,8 @@ export default function SurahScreen() {
   const reciterIndexRef = useRef(0);
   const dataRef = useRef<SurahData | null>(null);
   const statusCallbackRef = useRef<((s: AVPlaybackStatus) => void) | null>(null);
+  // ── Debounce: prevents multi-tap during load ────────────────────────────────
+  const busyRef = useRef(false);
 
   useEffect(() => { dataRef.current = data ?? null; }, [data]);
   useEffect(() => { reciterIndexRef.current = reciterIndex; }, [reciterIndex]);
@@ -198,6 +180,7 @@ export default function SurahScreen() {
   const playAyah = useCallback(
     async (ayahNum: number) => {
       setIsAudioLoading(true);
+      busyRef.current = true;
       await stopSound();
 
       const globalNum = getGlobalAyahNumber(surahId, ayahNum);
@@ -220,6 +203,7 @@ export default function SurahScreen() {
         setCurrentAyah(null);
       } finally {
         setIsAudioLoading(false);
+        busyRef.current = false;
       }
     },
     [surahId, stopSound, onPlaybackStatusUpdate]
@@ -245,6 +229,9 @@ export default function SurahScreen() {
 
   const handleAyahTap = useCallback(
     async (ayahNum: number) => {
+      // ── Anti-spam debounce: ignore if already loading ─────────────────────
+      if (busyRef.current || isAudioLoading) return;
+
       if (currentAyah === ayahNum) {
         if (isPlaying) {
           await soundRef.current?.pauseAsync().catch(() => {});
@@ -257,7 +244,7 @@ export default function SurahScreen() {
         await playAyah(ayahNum);
       }
     },
-    [currentAyah, isPlaying, playAyah]
+    [currentAyah, isPlaying, playAyah, isAudioLoading]
   );
 
   const handlePlayPause = useCallback(async () => {
@@ -292,21 +279,24 @@ export default function SurahScreen() {
 
   const handleCycleReciter = useCallback(async () => {
     const next = (reciterIndexRef.current + 1) % RECITERS.length;
-    // Update the ref immediately so playAyah reads the new reciter right away
     reciterIndexRef.current = next;
     setReciterIndex(next);
     if (currentAyah !== null) {
-      // playAyah calls stopSound internally — no setTimeout needed
       await playAyah(currentAyah);
     }
   }, [currentAyah, playAyah]);
 
-  // ── Layout ─────────────────────────────────────────────────────────────────
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const showBismillah = surahId !== 9 && surahId !== 1;
 
+  // ── Parchment / Mushaf page background ─────────────────────────────────────
+  const parchment = colors.isDark ? "#1C1A15" : "#FAF7EE";
+  const inkColor = colors.isDark ? "#EDE8D9" : "#1A1008";
+  const markerColor = colors.isDark ? "#C9A84C" : "#8B6914";
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* ── Header ── */}
       <LinearGradient
         colors={[colors.gradientStart, colors.gradientEnd]}
         start={{ x: 0, y: 0 }}
@@ -347,6 +337,7 @@ export default function SurahScreen() {
         </View>
       </LinearGradient>
 
+      {/* ── Loading / Error ── */}
       {isLoading && (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} size="large" />
@@ -367,109 +358,105 @@ export default function SurahScreen() {
         </View>
       )}
 
+      {/* ── Mushaf Page ── */}
       {data && !isLoading && (
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
-            {
-              paddingBottom:
-                currentAyah !== null
-                  ? insets.bottom + 130
-                  : insets.bottom + 40,
-            },
+            { paddingBottom: currentAyah !== null ? insets.bottom + 140 : insets.bottom + 40 },
           ]}
           showsVerticalScrollIndicator={false}
         >
-          {/* Bismillah */}
-          {showBismillah && (
-            <View
-              style={[
-                styles.bismillahCard,
-                { backgroundColor: colors.secondary, borderColor: colors.border },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.bismillahText,
-                  { color: colors.primary, fontSize: fontSize + 2, lineHeight: (fontSize + 2) * 1.9 },
-                ]}
-              >
-                بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ
+          {/* Page frame */}
+          <View style={[styles.mushafPage, { backgroundColor: parchment, borderColor: markerColor + "55" }]}>
+
+            {/* Ornamental top border */}
+            <View style={[styles.ornamentBar, { borderColor: markerColor + "60" }]}>
+              <Text style={[styles.ornamentText, { color: markerColor }]}>
+                ٭ ٭ ٭
               </Text>
             </View>
-          )}
 
-          {/* Ayah blocks */}
-          {data.ayahs.map((ayah, idx) => {
-            const isActive = currentAyah === ayah.numberInSurah;
-            const isOdd = idx % 2 === 0;
-            // Strip basmala from ayah 1 text when the styled header already shows it
-            const displayText =
-              showBismillah && ayah.numberInSurah === 1
-                ? stripLeadingBasmala(ayah.text)
-                : ayah.text;
-            return (
-              <React.Fragment key={ayah.numberInSurah}>
-                <Pressable
-                  onPress={() => handleAyahTap(ayah.numberInSurah)}
-                  style={({ pressed }) => [
-                    styles.ayahBlock,
-                    {
-                      backgroundColor: isActive
-                        ? colors.secondary
-                        : isOdd
-                        ? colors.card
-                        : colors.background,
-                      borderColor: isActive
-                        ? colors.primary + "50"
-                        : "transparent",
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  {/* Inline text — verse marker embedded at the end, matching Mushaf layout */}
+            {/* Bismillah */}
+            {showBismillah && (
+              <View style={styles.bismillahRow}>
+                <Text style={[styles.bismillahText, { color: inkColor, fontSize: fontSize + 3 }]}>
+                  بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                </Text>
+              </View>
+            )}
+
+            {/* ── Continuous flowing Mushaf text ── */}
+            {/*
+              All ayahs are rendered as nested <Text> inside ONE parent <Text>.
+              This produces a true continuous RTL paragraph — just like a printed Mushaf —
+              where text wraps from line to line across verse boundaries. Each nested
+              <Text> has its own onPress so individual ayah taps still work.
+            */}
+            <Text
+              style={[
+                styles.pageText,
+                { fontSize, lineHeight: fontSize * 2.25, color: inkColor },
+              ]}
+              textBreakStrategy="balanced"
+            >
+              {data.ayahs.map((ayah) => {
+                const isActive = currentAyah === ayah.numberInSurah;
+                const displayText =
+                  showBismillah && ayah.numberInSurah === 1
+                    ? stripLeadingBasmala(ayah.text)
+                    : ayah.text;
+                return (
                   <Text
-                    style={[
-                      styles.ayahText,
-                      {
-                        fontSize,
-                        lineHeight: fontSize * 2.1,
-                        color: isActive ? colors.primary : colors.foreground,
-                      },
-                    ]}
-                    textBreakStrategy="balanced"
-                    writingDirection="rtl"
+                    key={ayah.numberInSurah}
+                    onPress={() => handleAyahTap(ayah.numberInSurah)}
+                    style={
+                      isActive
+                        ? { color: colors.primary, backgroundColor: colors.primary + "1A" }
+                        : undefined
+                    }
                   >
                     {displayText}
-                    <Text
-                      style={{
-                        color: isActive ? colors.primary : colors.streakGold,
-                        fontSize: fontSize * 0.72,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {"  "}﴾{toArabicIndic(ayah.numberInSurah)}﴿
+                    {/* Inline verse-end marker ﴿٣﴾ */}
+                    <Text style={{ color: isActive ? colors.primary : markerColor, fontSize: fontSize * 0.78, fontWeight: "700" }}>
+                      {"\u00A0"}﴿{toArabicIndic(ayah.numberInSurah)}﴾{"\u00A0"}
                     </Text>
                   </Text>
+                );
+              })}
+            </Text>
 
-                  {/* Playing state label */}
-                  {isActive && (
-                    <View style={styles.playingRow}>
-                      <Text style={[styles.playingLabel, { color: colors.primary }]}>
-                        {isPlaying ? "▶ يُتلى الآن" : "⏸ متوقف · اضغط للاستئناف"}
-                      </Text>
-                    </View>
-                  )}
-                </Pressable>
+            {/* Ornamental bottom border */}
+            <View style={[styles.ornamentBar, { borderColor: markerColor + "60" }]}>
+              <Text style={[styles.ornamentText, { color: markerColor }]}>
+                ٭ ٭ ٭
+              </Text>
+            </View>
 
-                <View style={[styles.separator, { backgroundColor: colors.border }]} />
-              </React.Fragment>
-            );
-          })}
+            {/* Now-playing indicator within the page */}
+            {currentAyah !== null && (
+              <View style={[styles.playingBar, { backgroundColor: colors.primary + "18", borderColor: colors.primary + "40" }]}>
+                <Text style={[styles.playingBarText, { color: colors.primary }]}>
+                  {isAudioLoading
+                    ? "⏳ جاري التحميل..."
+                    : isPlaying
+                    ? `▶ الآية ${toArabicIndic(currentAyah)}`
+                    : `⏸ الآية ${toArabicIndic(currentAyah)} · اضغط للاستئناف`}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Reciter info strip */}
+          <View style={styles.reciterStrip}>
+            <Text style={[styles.reciterText, { color: colors.mutedForeground }]}>
+              {RECITERS[reciterIndex].nameAr}
+            </Text>
+          </View>
         </ScrollView>
       )}
 
-      {/* Audio Player */}
+      {/* ── Audio Player ── */}
       {currentAyah !== null && (
         <AudioPlayer
           currentAyah={currentAyah}
@@ -491,102 +478,77 @@ export default function SurahScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  gradientHeader: {
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-  },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  headerSide: {
-    width: 72,
-    flexDirection: "row",
-    gap: 6,
-    alignItems: "center",
-  },
-  headerCenter: {
-    flex: 1,
-    alignItems: "center",
-    gap: 3,
-  },
+  gradientHeader: { paddingHorizontal: 16, paddingBottom: 14 },
+  headerRow: { flexDirection: "row", alignItems: "center" },
+  headerSide: { width: 72, flexDirection: "row", gap: 6, alignItems: "center" },
+  headerCenter: { flex: 1, alignItems: "center", gap: 3 },
   backBtn: { padding: 4 },
-  headerArabicWhite: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    textAlign: "center",
-  },
-  headerSubWhite: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.75)",
-    textAlign: "center",
-  },
-  fontBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  fontBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 16,
-    paddingHorizontal: 32,
-  },
+  headerArabicWhite: { fontSize: 22, fontWeight: "700", color: "#FFFFFF", textAlign: "center" },
+  headerSubWhite: { fontSize: 12, color: "rgba(255,255,255,0.75)", textAlign: "center" },
+  fontBtn: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  fontBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, paddingHorizontal: 32 },
   statusText: { fontSize: 16, textAlign: "center" },
-  retryBtn: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 20,
-  },
+  retryBtn: { paddingHorizontal: 24, paddingVertical: 12, borderRadius: 20 },
   retryText: { fontSize: 16, fontWeight: "600" },
-  scrollContent: {
-    paddingTop: 8,
+  scrollContent: { paddingHorizontal: 12, paddingTop: 16 },
+
+  // ── Mushaf page ─────────────────────────────────────────────────────────────
+  mushafPage: {
+    borderWidth: 1,
+    borderRadius: 4,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.10,
+    shadowRadius: 6,
+    elevation: 3,
   },
-  bismillahCard: {
-    borderRadius: 0,
-    borderBottomWidth: 1,
-    paddingVertical: 20,
-    paddingHorizontal: 20,
+  ornamentBar: {
     alignItems: "center",
-    marginBottom: 4,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  ornamentText: {
+    fontSize: 14,
+    letterSpacing: 6,
+  },
+  bismillahRow: {
+    alignItems: "center",
+    paddingVertical: 18,
+    paddingHorizontal: 16,
   },
   bismillahText: {
-    fontWeight: "600",
     textAlign: "center",
+    fontWeight: "500",
+    lineHeight: 52,
   },
-  ayahBlock: {
+  pageText: {
     paddingHorizontal: 20,
-    paddingVertical: 18,
-    borderWidth: 1.5,
-    borderRadius: 0,
-  },
-  ayahText: {
+    paddingVertical: 16,
     textAlign: "right",
     writingDirection: "rtl",
     fontWeight: "400",
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
-  playingRow: {
-    flexDirection: "row",
+  playingBar: {
+    margin: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     alignItems: "center",
-    justifyContent: "flex-end",
-    marginTop: 6,
   },
-  playingLabel: {
-    fontSize: 11,
+  playingBarText: {
+    fontSize: 13,
     fontWeight: "600",
   },
-  separator: {
-    height: 1,
-    opacity: 0.35,
+  reciterStrip: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  reciterText: {
+    fontSize: 12,
+    fontWeight: "500",
   },
 });

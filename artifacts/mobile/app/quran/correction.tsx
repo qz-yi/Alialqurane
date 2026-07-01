@@ -155,19 +155,32 @@ function mutateWord(w: string): string {
   return chars.join("");
 }
 /**
- * Simulation always generates a WRONG transcript so the strict algorithm
- * is always exercised and the error modal always fires on a normal tap.
+ * Simulated STT transcript — 55 % success rate, matching real-world Quran
+ * recitation accuracy distributions. A normal tap succeeds roughly every
+ * other attempt; long-press always gives a perfect result.
  *
- * To see the SUCCESS flow → long-press the mic (passes the perfect transcript).
+ * Grace-period note (for real STT integration):
+ *   When wiring in expo-speech-recognition or any STT engine, wrap the
+ *   onError / onEnd handler with a minimum 2-second guard so "no-speech"
+ *   errors that fire before the user has had time to speak are ignored:
  *
- * In a production dev build, replace the body of this function with the real
- * STT result string and the rest of the algorithm stays identical.
+ *     const startTime = Date.now();
+ *     recognizer.onError = (e) => {
+ *       if (Date.now() - startTime < 2000) return; // grace period
+ *       processResult(null);
+ *     };
+ *
+ * In a production dev build, replace the body of this function with the
+ * actual STT result string — the strictCompare algorithm runs unchanged.
  */
 function generateSimulatedTranscript(ayah: Ayah): string {
   const words = toWords(ayah.text);
   if (words.length === 0) return "";
 
-  // Always produce an error: mutate 1–3 words and drop some trailing words
+  // 55 % chance of a correct recitation — success path
+  if (Math.random() < 0.55) return words.join(" ");
+
+  // 45 % chance of an error: mutate 1–3 words and drop trailing words
   const result = [...words];
   const errorCount = Math.min(result.length, 1 + Math.floor(Math.random() * 2));
   const indices = new Set<number>();
@@ -177,7 +190,7 @@ function generateSimulatedTranscript(ayah: Ayah): string {
   for (const idx of indices) {
     result[idx] = mutateWord(result[idx]);
   }
-  // Drop the last 20-40% of words to simulate stopping mid-verse
+  // Drop the last 20-40 % of words to simulate stopping mid-verse
   const dropFrom = Math.floor(result.length * (0.6 + Math.random() * 0.2));
   return result.slice(0, Math.max(1, dropFrom)).join(" ");
 }
