@@ -1,0 +1,22 @@
+You are an expert React Native and Expo developer. The previous layout implementation was not accurate enough. We need to implement strict design standards for the Quran view, handle complete offline data caching for Quran text, and drastically expand the Duas/Supplications catalog based on the uploaded visual references. Follow these steps exactly:
+
+1. [Authentic Mushaf Layout & Font Realism]:
+   - Do NOT just wrap text horizontally in a standard View. The layout must exactly simulate the traditional Uthmani page format as seen in "1000079146.jpg".
+   - Use a specialized, authentic Quranic font (such as 'Amiri-Regular', 'KFGQPC Uthman Taha Naskh', or 'Me_Quran'). Ensure the font is correctly loaded via 'expo-font'.
+   - Render the Surah Headers (Sura Name banners) inside stylized borders, and display the "Bismillah" centered nicely before the verses start, mirroring the image exactly.
+   - Verse end-markers (Ayah glyphs with numbers inside) must be inline, seamlessly integrated into the text flow so that text wraps perfectly around them like a traditional paper book page.
+
+2. [Complete Offline Mode for Quran Text]:
+   - The app must work 100% offline for reading text. It is useless if the Quran text doesn’t load without an internet connection.
+   - Bundle a lightweight local JSON database containing the entire Holy Quran text (with full Uthmani diacritics/Tashkeel and verse data) inside the app bundle.
+   - Alternatively, implement an automatic initial setup on the first app launch that downloads the complete raw text of all 114 Surahs from a reliable API, and caches it permanently using Expo FileSystem ('expo-file-system') or SQLite/AsyncStorage, allowing users to browse and read all Surahs perfectly without any cellular network or WiFi.
+
+3. [Expanding Duas, Daily Prayers & Ziyarat Database]:
+   - Expand the Supplications module to comprehensively match the grid and structure shown in "1000079147.jpg".
+   - You must add complete textual data for:
+     * All Day-Specific Supplications (Dua for Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday).
+     * Core Islamic Supplications: Travel Dua (دعاء السفر), Morning/Evening Supplications, Mosque Supplications (أذكار المسجد), and Post-Prayer Azkar.
+     * Core Holy Ziyarat: Include "Ziyarat Ashura" (زيارة عاشوراء) completely with high-quality text layout.
+   - Implement a daily check-off counter loop for each Dua/Ziyarat category so that progress tracks and saves locally (e.g., Day 1 completed, Day 2 completed...).
+
+Apply these adjustments systematically, make sure the UI matches the visual files attached, and ensure that the offline rendering logic works flawlessly without any missing resource crashes.

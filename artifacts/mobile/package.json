@@ -58,12 +58,13 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
+    "@expo-google-fonts/amiri": "^0.4.1",
     "adhan": "^4.4.3",
+    "expo": "~54.0.35",
     "expo-av": "^16.0.8",
     "expo-file-system": "^19.0.23",
     "expo-notifications": "^0.29.14",
     "expo-sensors": "^15.0.8",
-    "expo": "~54.0.35",
     "react": "19.1.0",
     "react-native": "0.81.5"
   }

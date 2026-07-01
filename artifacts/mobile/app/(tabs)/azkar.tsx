@@ -216,8 +216,56 @@ export default function AzkarScreen() {
         {/* Electronic Tasbeeh */}
         <TasbeehCard />
 
+        {/* Featured cards — full width */}
+        {AZKAR_CATEGORIES.filter((c) => c.featured).map((cat) => (
+          <Pressable
+            key={cat.id}
+            onPress={() => router.push(`/azkar/${cat.id}`)}
+            style={({ pressed }) => [
+              styles.featuredWrapper,
+              { opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
+            ]}
+          >
+            <LinearGradient
+              colors={[cat.color, cat.color + "BB"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.featuredCard, { shadowColor: cat.color }]}
+            >
+              <View style={styles.featuredContent}>
+                <View style={styles.featuredLeft}>
+                  <View style={[styles.iconWrapLg, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+                    <Feather name={cat.icon as any} size={32} color="#FFFFFF" />
+                  </View>
+                  <View style={styles.featuredStars}>
+                    {[0,1,2].map((i) => (
+                      <Feather key={i} name="star" size={8} color="rgba(255,255,255,0.5)" />
+                    ))}
+                  </View>
+                </View>
+                <View style={styles.featuredText}>
+                  <Text style={styles.featuredTitle}>{cat.title}</Text>
+                  <Text style={styles.featuredSubtitle} numberOfLines={2}>{cat.subtitle}</Text>
+                  <View style={styles.featuredMeta}>
+                    {completedToday.has(cat.id) && (
+                      <View style={[styles.donePill, { backgroundColor: "rgba(255,255,255,0.3)" }]}>
+                        <Feather name="check-circle" size={11} color="#FFFFFF" />
+                        <Text style={styles.donePillText}>اليوم ✓</Text>
+                      </View>
+                    )}
+                    <View style={[styles.countPill, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+                      <Text style={styles.countText}>{cat.items.length} أذكار</Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </LinearGradient>
+          </Pressable>
+        ))}
+
+        {/* Regular 2-column grid */}
         <View style={styles.grid}>
-          {AZKAR_CATEGORIES.map((cat) => (
+          {AZKAR_CATEGORIES.filter((c) => !c.featured).map((cat) => (
             <Pressable
               key={cat.id}
               onPress={() => router.push(`/azkar/${cat.id}`)}
@@ -444,6 +492,59 @@ const styles = StyleSheet.create({
   tasbeehHint: {
     fontSize: 12,
     textAlign: "center",
+  },
+  // ── Featured card ─────────────────────────────────────────────────────────
+  featuredWrapper: {
+    width: "100%",
+  },
+  featuredCard: {
+    borderRadius: 22,
+    padding: 20,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  featuredContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+  },
+  featuredLeft: {
+    alignItems: "center",
+    gap: 8,
+  },
+  iconWrapLg: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  featuredStars: {
+    flexDirection: "row",
+    gap: 4,
+  },
+  featuredText: {
+    flex: 1,
+    alignItems: "flex-end",
+    gap: 6,
+  },
+  featuredTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    textAlign: "right",
+  },
+  featuredSubtitle: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.85)",
+    textAlign: "right",
+  },
+  featuredMeta: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
   },
   // ── Categories Grid ───────────────────────────────────────────────────────
   grid: {
