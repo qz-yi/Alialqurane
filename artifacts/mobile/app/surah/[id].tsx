@@ -7,12 +7,10 @@ import { useTranslations } from "@/hooks/useTranslations";
 import { getGlobalAyahNumber } from "@/utils/ayahNumbers";
 import { Feather } from "@expo/vector-icons";
 import { Audio, type AVPlaybackStatus } from "expo-av";
-
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -21,7 +19,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
+
+// ── Local Quran data (100% offline, bundled at build time) ───────────────────
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const QURAN_DATA = require("../../assets/quran.json") as {
+  surahs: Array<{
+    number: number;
+    name: string;
+    englishName: string;
+    ayahs: Array<{ numberInSurah: number; text: string }>;
+  }>;
+};
 
 interface Ayah {
   numberInSurah: number;
@@ -33,6 +41,16 @@ interface SurahData {
   numberOfAyahs: number;
 }
 
+function getSurahLocal(id: number): SurahData {
+  const s = QURAN_DATA.surahs.find((x) => x.number === id);
+  if (!s) throw new Error(`Surah ${id} not found`);
+  return {
+    name: s.name,
+    numberOfAyahs: s.ayahs.length,
+    ayahs: s.ayahs.map((a) => ({ numberInSurah: a.numberInSurah, text: a.text })),
+  };
+}
+
 // ── Word-level audio CDN ─────────────────────────────────────────────────────
 const WORD_RECITER_CODE: Record<string, string> = {
   "ar.alafasy": "Alafasy",
@@ -42,19 +60,6 @@ const WORD_RECITER_CODE: Record<string, string> = {
 
 function getAudioUri(reciterId: string, globalAyahNum: number): string {
   return `https://cdn.islamic.network/quran/audio/128/${reciterId}/${globalAyahNum}.mp3`;
-}
-
-async function fetchSurahCached(id: number): Promise<SurahData> {
-  const key = `quran_surah_v2_${id}`;
-  try {
-    const cached = await AsyncStorage.getItem(key);
-    if (cached) return JSON.parse(cached);
-  } catch {}
-  const res = await fetch(`https://api.alquran.cloud/v1/surah/${id}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const json = await res.json();
-  try { await AsyncStorage.setItem(key, JSON.stringify(json.data)); } catch {}
-  return json.data;
 }
 
 export const RECITERS: Reciter[] = [
@@ -88,6 +93,13 @@ function stripLeadingBasmala(text: string): string {
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const ar = (n: number) => n.toString().replace(/[0-9]/g, (d) => AR_DIGITS[+d]);
 
+// ── Inline ayah-number glyph using the Unicode "end of ayah" sign ────────────
+// We wrap the arabic number in the traditional ۝ circle (U+06DD) inline
+// so it never breaks the text flow.
+function ayahGlyph(n: number): string {
+  return `\u06DD${ar(n)} `;
+}
+
 export default function SurahScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
@@ -99,12 +111,8 @@ export default function SurahScreen() {
   const surahId = parseInt(id ?? "1", 10);
   const meta = SURAHS.find((s) => s.id === surahId);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["surah", surahId],
-    queryFn: () => fetchSurahCached(surahId),
-    staleTime: Infinity,
-    retry: 2,
-  });
+  // ── Data from local JSON — instant, no network ───────────────────────────
+  const data: SurahData = useMemo(() => getSurahLocal(surahId), [surahId]);
 
   // ── View modes ───────────────────────────────────────────────────────────────
   const [wordMode, setWordMode] = useState(false);
@@ -125,8 +133,7 @@ export default function SurahScreen() {
       if (bm) setLastReadAyah(parseInt(bm, 10));
       if (sy) {
         const y = parseFloat(sy);
-        // Delay scroll until after first render
-        setTimeout(() => scrollRef.current?.scrollTo({ y, animated: false }), 600);
+        setTimeout(() => scrollRef.current?.scrollTo({ y, animated: false }), 400);
       }
     });
   }, []);
@@ -304,8 +311,11 @@ export default function SurahScreen() {
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const showBismillah = surahId !== 9 && surahId !== 1;
-  const parchment = isDark ? "#1C1A15" : "#FAF7EE";
-  const inkColor = isDark ? "#EDE8D9" : "#1A1008";
+
+  // ── Book-page colours ────────────────────────────────────────────────────────
+  const parchment   = isDark ? "#1C1A14" : "#FBF9F4";
+  const inkColor    = isDark ? "#EDE8D9" : "#1A1008";
+  const borderColor = isDark ? "#6B5A3A" : "#C9A84C";
   const markerColor = isDark ? "#C9A84C" : "#8B6914";
 
   return (
@@ -338,104 +348,93 @@ export default function SurahScreen() {
       </LinearGradient>
 
       {/* ── Control bar ── */}
-      {data && !isLoading && (
-        <View style={[styles.controlBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-          {/* Play Surah */}
-          <Pressable onPress={handlePlaySurah} style={[styles.playSurahBtn, { backgroundColor: colors.primary }]}>
-            <Feather name={isPlaying && currentAyah !== null ? "pause" : "play"} size={13} color="#fff" />
-            <Text style={styles.playSurahText}>
-              {isPlaying && currentAyah !== null ? "إيقاف" : "تشغيل السورة"}
-            </Text>
-          </Pressable>
+      <View style={[styles.controlBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <Pressable onPress={handlePlaySurah} style={[styles.playSurahBtn, { backgroundColor: colors.primary }]}>
+          <Feather name={isPlaying && currentAyah !== null ? "pause" : "play"} size={13} color="#fff" />
+          <Text style={styles.playSurahText}>
+            {isPlaying && currentAyah !== null ? "إيقاف" : "تشغيل السورة"}
+          </Text>
+        </Pressable>
 
-          {/* Reciter chip (tap to cycle) */}
-          <Pressable onPress={handleCycleReciter} style={[styles.reciterChip, { borderColor: colors.border }]}>
-            <Feather name="headphones" size={11} color={colors.primary} />
-            <Text style={[styles.reciterChipText, { color: colors.foreground }]} numberOfLines={1}>
-              {RECITERS[reciterIndex].nameAr}
-            </Text>
-            <Feather name="refresh-cw" size={10} color={colors.mutedForeground} />
-          </Pressable>
+        <Pressable onPress={handleCycleReciter} style={[styles.reciterChip, { borderColor: colors.border }]}>
+          <Feather name="headphones" size={11} color={colors.primary} />
+          <Text style={[styles.reciterChipText, { color: colors.foreground }]} numberOfLines={1}>
+            {RECITERS[reciterIndex].nameAr}
+          </Text>
+          <Feather name="refresh-cw" size={10} color={colors.mutedForeground} />
+        </Pressable>
 
-          {/* Word/Mushaf mode toggle */}
-          <Pressable
-            onPress={() => setWordMode((v) => !v)}
-            style={[styles.modeToggle, { backgroundColor: wordMode ? colors.primary + "22" : "transparent", borderColor: wordMode ? colors.primary + "60" : colors.border }]}
-          >
-            <Feather name={wordMode ? "type" : "book-open"} size={15} color={wordMode ? colors.primary : colors.mutedForeground} />
-            <Text style={[styles.modeToggleText, { color: wordMode ? colors.primary : colors.mutedForeground }]}>
-              {wordMode ? "كلمة" : "مصحف"}
-            </Text>
-          </Pressable>
-        </View>
-      )}
-
-      {/* ── Loading / Error ── */}
-      {isLoading && (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={[styles.statusText, { color: colors.mutedForeground }]}>{t.loading}</Text>
-        </View>
-      )}
-      {isError && (
-        <View style={styles.center}>
-          <Feather name="wifi-off" size={40} color={colors.mutedForeground} />
-          <Text style={[styles.statusText, { color: colors.mutedForeground }]}>{t.errorLoad}</Text>
-          <Pressable onPress={() => refetch()} style={[styles.retryBtn, { backgroundColor: colors.primary }]}>
-            <Text style={[styles.retryText, { color: colors.primaryForeground }]}>{t.retry}</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {data && !isLoading && (
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: currentAyah !== null ? insets.bottom + 140 : insets.bottom + 40 }]}
-          showsVerticalScrollIndicator={false}
-          onScroll={(e) => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
-          scrollEventThrottle={100}
-          onScrollEndDrag={handleScrollEnd}
-          onMomentumScrollEnd={handleScrollEnd}
+        <Pressable
+          onPress={() => setWordMode((v) => !v)}
+          style={[styles.modeToggle, { backgroundColor: wordMode ? colors.primary + "22" : "transparent", borderColor: wordMode ? colors.primary + "60" : colors.border }]}
         >
-          {/* ── Last-read bookmark banner ── */}
-          {lastReadAyah && !wordMode && (
-            <Pressable
-              onPress={() => handleAyahTap(lastReadAyah)}
-              style={[styles.bookmarkBanner, { backgroundColor: markerColor + "18", borderColor: markerColor + "50" }]}
-            >
-              <Feather name="bookmark" size={14} color={markerColor} />
-              <Text style={[styles.bookmarkText, { color: markerColor }]}>
-                متابعة من الآية {ar(lastReadAyah)} · اضغط للتشغيل
-              </Text>
-            </Pressable>
-          )}
+          <Feather name={wordMode ? "type" : "book-open"} size={15} color={wordMode ? colors.primary : colors.mutedForeground} />
+          <Text style={[styles.modeToggleText, { color: wordMode ? colors.primary : colors.mutedForeground }]}>
+            {wordMode ? "كلمة" : "مصحف"}
+          </Text>
+        </Pressable>
+      </View>
 
-          {/* ═══════════════════════════════════════════════════════════════════
-              MUSHAF MODE — single flowing RTL text block
-          ═══════════════════════════════════════════════════════════════════ */}
-          {!wordMode && (
-            <View style={[styles.mushafPage, { backgroundColor: parchment, borderColor: markerColor + "55" }]}>
-              <View style={[styles.ornamentBar, { borderColor: markerColor + "60" }]}>
-                <Text style={[styles.ornamentText, { color: markerColor }]}>٭ ٭ ٭</Text>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: currentAyah !== null ? insets.bottom + 140 : insets.bottom + 40 }]}
+        showsVerticalScrollIndicator={false}
+        onScroll={(e) => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={100}
+        onScrollEndDrag={handleScrollEnd}
+        onMomentumScrollEnd={handleScrollEnd}
+      >
+        {/* ── Last-read bookmark banner ── */}
+        {lastReadAyah && !wordMode && (
+          <Pressable
+            onPress={() => handleAyahTap(lastReadAyah)}
+            style={[styles.bookmarkBanner, { backgroundColor: markerColor + "18", borderColor: markerColor + "50" }]}
+          >
+            <Feather name="bookmark" size={14} color={markerColor} />
+            <Text style={[styles.bookmarkText, { color: markerColor }]}>
+              متابعة من الآية {ar(lastReadAyah)} · اضغط للتشغيل
+            </Text>
+          </Pressable>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+            MUSHAF MODE — book-page layout, continuous flowing RTL text
+        ═══════════════════════════════════════════════════════════════════ */}
+        {!wordMode && (
+          <View style={[styles.pageOuter, { borderColor: borderColor + "AA", backgroundColor: parchment, shadowColor: "#000" }]}>
+            {/* Outer decorative border frame */}
+            <View style={[styles.pageInner, { borderColor: borderColor + "55" }]}>
+
+              {/* Top ornament */}
+              <View style={[styles.ornamentRow, { borderBottomColor: borderColor + "60" }]}>
+                <Text style={[styles.ornamentText, { color: borderColor }]}>
+                  ❧ ✦ ❧
+                </Text>
               </View>
 
+              {/* Bismillah */}
               {showBismillah && (
-                <View style={styles.bismillahRow}>
-                  <Text style={[styles.bismillahText, { color: inkColor, fontSize: fontSize + 3 }]}>
+                <View style={[styles.bismillahRow, { borderBottomColor: borderColor + "30" }]}>
+                  <Text style={[styles.bismillahText, { color: inkColor, fontSize: fontSize + 4 }]}>
                     بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                   </Text>
                 </View>
               )}
 
+              {/* Continuous flowing text — all ayahs as one paragraph */}
               <Text
-                style={[styles.pageText, { fontSize, lineHeight: fontSize * 2.25, color: inkColor }]}
+                style={[
+                  styles.pageText,
+                  { fontSize, lineHeight: fontSize * 2.4, color: inkColor },
+                ]}
                 textBreakStrategy="balanced"
               >
                 {data.ayahs.map((ayah) => {
-                  const isActive = currentAyah === ayah.numberInSurah;
-                  const isBookmarked = lastReadAyah === ayah.numberInSurah;
-                  const displayText = showBismillah && ayah.numberInSurah === 1
+                  const isActive   = currentAyah === ayah.numberInSurah;
+                  const isBookmark = lastReadAyah === ayah.numberInSurah;
+                  const display    = showBismillah && ayah.numberInSurah === 1
                     ? stripLeadingBasmala(ayah.text) : ayah.text;
+
                   return (
                     <Text
                       key={ayah.numberInSurah}
@@ -443,27 +442,22 @@ export default function SurahScreen() {
                       style={
                         isActive
                           ? { color: colors.primary, backgroundColor: colors.primary + "1A" }
-                          : isBookmarked
-                          ? { color: colors.foreground, backgroundColor: markerColor + "12" }
+                          : isBookmark
+                          ? { color: inkColor, backgroundColor: markerColor + "18" }
                           : undefined
                       }
                     >
-                      {displayText}
-                      <Text style={{ color: isActive ? colors.primary : markerColor, fontSize: fontSize * 0.78, fontWeight: "700" }}>
-                        {"\u00A0"}﴿{ar(ayah.numberInSurah)}﴾{"\u00A0"}
+                      {display}
+                      {/* Inline ayah-end circle glyph (U+06DD) + arabic numeral */}
+                      <Text style={{ color: isActive ? colors.primary : borderColor, fontSize: fontSize * 0.82 }}>
+                        {"\u00A0"}{ayahGlyph(ayah.numberInSurah)}
                       </Text>
-                      {isBookmarked && !isActive && (
-                        <Text style={{ color: markerColor, fontSize: fontSize * 0.55 }}>{"🔖"}</Text>
-                      )}
                     </Text>
                   );
                 })}
               </Text>
 
-              <View style={[styles.ornamentBar, { borderColor: markerColor + "60" }]}>
-                <Text style={[styles.ornamentText, { color: markerColor }]}>٭ ٭ ٭</Text>
-              </View>
-
+              {/* Audio playing indicator */}
               {currentAyah !== null && (
                 <View style={[styles.playingBar, { backgroundColor: colors.primary + "18", borderColor: colors.primary + "40" }]}>
                   <Text style={[styles.playingBarText, { color: colors.primary }]}>
@@ -471,92 +465,97 @@ export default function SurahScreen() {
                   </Text>
                 </View>
               )}
+
+              {/* Bottom ornament */}
+              <View style={[styles.ornamentRowBottom, { borderTopColor: borderColor + "60" }]}>
+                <Text style={[styles.ornamentText, { color: borderColor }]}>
+                  ❧ ✦ ❧
+                </Text>
+              </View>
             </View>
-          )}
-
-          {/* ═══════════════════════════════════════════════════════════════════
-              WORD MODE — individual ayah blocks with tappable word chips
-          ═══════════════════════════════════════════════════════════════════ */}
-          {wordMode && (
-            <View style={styles.wordModeContainer}>
-              {showBismillah && (
-                <View style={[styles.wordBismillah, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <Text style={[styles.bismillahText, { color: colors.primary, fontSize: fontSize }]}>
-                    بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                  </Text>
-                </View>
-              )}
-
-              {data.ayahs.map((ayah) => {
-                const isActive = currentAyah === ayah.numberInSurah;
-                const isBookmarked = lastReadAyah === ayah.numberInSurah;
-                const displayText = showBismillah && ayah.numberInSurah === 1
-                  ? stripLeadingBasmala(ayah.text) : ayah.text;
-                const words = displayText.trim().split(/\s+/).filter((w) => w.length > 0);
-
-                return (
-                  <View
-                    key={ayah.numberInSurah}
-                    style={[
-                      styles.wordAyahBlock,
-                      {
-                        backgroundColor: isActive ? colors.primary + "0C" : colors.card,
-                        borderColor: isBookmarked ? markerColor : isActive ? colors.primary + "60" : colors.border,
-                        borderLeftWidth: isBookmarked ? 3 : 1,
-                        borderLeftColor: isBookmarked ? markerColor : isActive ? colors.primary + "60" : colors.border,
-                      },
-                    ]}
-                  >
-                    {/* Ayah number row */}
-                    <View style={styles.wordAyahHeader}>
-                      {isBookmarked && <Feather name="bookmark" size={13} color={markerColor} style={{ marginRight: 6 }} />}
-                      <Pressable
-                        onPress={() => handleAyahTap(ayah.numberInSurah)}
-                        style={[styles.ayahNumBadge, { backgroundColor: isActive ? colors.primary : colors.primary + "20" }]}
-                      >
-                        <Text style={[styles.ayahNumText, { color: isActive ? "#fff" : colors.primary }]}>
-                          ﴿{ar(ayah.numberInSurah)}﴾
-                        </Text>
-                      </Pressable>
-                      <Text style={[styles.ayahTapHint, { color: colors.mutedForeground }]}>اضغط لتشغيل الآية</Text>
-                    </View>
-
-                    {/* Word chips (RTL flex-wrap) */}
-                    <View style={styles.wordChipRow}>
-                      {words.map((word, i) => {
-                        const wordIdx = i + 1;
-                        const isActiveWord = isActive && currentPlayingWord === wordIdx;
-                        return (
-                          <Pressable
-                            key={i}
-                            onPress={() => { saveBookmark(ayah.numberInSurah); playWord(ayah.numberInSurah, wordIdx); }}
-                            style={({ pressed }) => [
-                              styles.wordChip,
-                              {
-                                backgroundColor: isActiveWord ? colors.primary : colors.background,
-                                borderColor: isActiveWord ? colors.primary : colors.border,
-                                opacity: pressed ? 0.75 : 1,
-                              },
-                            ]}
-                          >
-                            <Text style={[styles.wordChipText, { color: isActiveWord ? "#fff" : inkColor, fontSize: fontSize - 4 }]}>
-                              {word}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          <View style={styles.reciterStrip}>
-            <Text style={[styles.reciterStripText, { color: colors.mutedForeground }]}>{RECITERS[reciterIndex].nameAr}</Text>
           </View>
-        </ScrollView>
-      )}
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+            WORD MODE — individual ayah blocks with tappable word chips
+        ═══════════════════════════════════════════════════════════════════ */}
+        {wordMode && (
+          <View style={styles.wordModeContainer}>
+            {showBismillah && (
+              <View style={[styles.wordBismillah, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.bismillahText, { color: colors.primary, fontSize: fontSize }]}>
+                  بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                </Text>
+              </View>
+            )}
+
+            {data.ayahs.map((ayah) => {
+              const isActive   = currentAyah === ayah.numberInSurah;
+              const isBookmark = lastReadAyah === ayah.numberInSurah;
+              const display    = showBismillah && ayah.numberInSurah === 1
+                ? stripLeadingBasmala(ayah.text) : ayah.text;
+              const words = display.trim().split(/\s+/).filter((w) => w.length > 0);
+
+              return (
+                <View
+                  key={ayah.numberInSurah}
+                  style={[
+                    styles.wordAyahBlock,
+                    {
+                      backgroundColor: isActive ? colors.primary + "0C" : colors.card,
+                      borderColor: isBookmark ? markerColor : isActive ? colors.primary + "60" : colors.border,
+                      borderLeftWidth: isBookmark ? 3 : 1,
+                      borderLeftColor: isBookmark ? markerColor : isActive ? colors.primary + "60" : colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.wordAyahHeader}>
+                    {isBookmark && <Feather name="bookmark" size={13} color={markerColor} style={{ marginRight: 6 }} />}
+                    <Pressable
+                      onPress={() => handleAyahTap(ayah.numberInSurah)}
+                      style={[styles.ayahNumBadge, { backgroundColor: isActive ? colors.primary : colors.primary + "20" }]}
+                    >
+                      <Text style={[styles.ayahNumText, { color: isActive ? "#fff" : colors.primary }]}>
+                        ﴿{ar(ayah.numberInSurah)}﴾
+                      </Text>
+                    </Pressable>
+                    <Text style={[styles.ayahTapHint, { color: colors.mutedForeground }]}>اضغط لتشغيل الآية</Text>
+                  </View>
+
+                  <View style={styles.wordChipRow}>
+                    {words.map((word, i) => {
+                      const wordIdx = i + 1;
+                      const isActiveWord = isActive && currentPlayingWord === wordIdx;
+                      return (
+                        <Pressable
+                          key={i}
+                          onPress={() => { saveBookmark(ayah.numberInSurah); playWord(ayah.numberInSurah, wordIdx); }}
+                          style={({ pressed }) => [
+                            styles.wordChip,
+                            {
+                              backgroundColor: isActiveWord ? colors.primary : colors.background,
+                              borderColor: isActiveWord ? colors.primary : colors.border,
+                              opacity: pressed ? 0.75 : 1,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.wordChipText, { color: isActiveWord ? "#fff" : inkColor, fontSize: fontSize - 4 }]}>
+                            {word}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={styles.reciterStrip}>
+          <Text style={[styles.reciterStripText, { color: colors.mutedForeground }]}>{RECITERS[reciterIndex].nameAr}</Text>
+        </View>
+      </ScrollView>
 
       {currentAyah !== null && (
         <AudioPlayer
@@ -588,7 +587,6 @@ const styles = StyleSheet.create({
   headerSubWhite: { fontSize: 12, color: "rgba(255,255,255,0.75)", textAlign: "center" },
   fontBtn: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   fontBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
-  // Control bar
   controlBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -627,13 +625,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   modeToggleText: { fontSize: 11, fontWeight: "600" },
-  // Status
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, paddingHorizontal: 32 },
-  statusText: { fontSize: 16, textAlign: "center" },
-  retryBtn: { paddingHorizontal: 24, paddingVertical: 12, borderRadius: 20 },
-  retryText: { fontSize: 16, fontWeight: "600" },
-  scrollContent: { paddingHorizontal: 12, paddingTop: 12 },
-  // Bookmark banner
+  scrollContent: { paddingHorizontal: 10, paddingTop: 12 },
   bookmarkBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -645,18 +637,69 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   bookmarkText: { fontSize: 13, fontWeight: "600" },
-  // Mushaf page
-  mushafPage: { borderWidth: 1, borderRadius: 4, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.10, shadowRadius: 6, elevation: 3 },
-  ornamentBar: { alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
-  ornamentText: { fontSize: 14, letterSpacing: 6 },
-  bismillahRow: { alignItems: "center", paddingVertical: 18, paddingHorizontal: 16 },
-  bismillahText: { textAlign: "center", fontWeight: "500", lineHeight: 52 },
-  pageText: { paddingHorizontal: 20, paddingVertical: 16, textAlign: "right", writingDirection: "rtl", fontWeight: "400", letterSpacing: 0.2 },
-  playingBar: { margin: 12, borderRadius: 8, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 14, alignItems: "center" },
+
+  // ── Book-page mushaf layout ──────────────────────────────────────────────────
+  pageOuter: {
+    borderWidth: 2,
+    borderRadius: 4,
+    padding: 6,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.13,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  pageInner: {
+    borderWidth: 1,
+    borderRadius: 2,
+    overflow: "hidden",
+  },
+  ornamentRow: {
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  ornamentRowBottom: {
+    alignItems: "center",
+    paddingVertical: 10,
+    borderTopWidth: 1,
+  },
+  ornamentText: {
+    fontSize: 14,
+    letterSpacing: 8,
+  },
+  bismillahRow: {
+    alignItems: "center",
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+  },
+  bismillahText: {
+    textAlign: "center",
+    fontWeight: "500",
+    lineHeight: 52,
+  },
+  pageText: {
+    paddingHorizontal: 22,
+    paddingVertical: 18,
+    textAlign: "right",
+    writingDirection: "rtl",
+    fontWeight: "400",
+    letterSpacing: 0.3,
+  },
+  playingBar: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    alignItems: "center",
+  },
   playingBarText: { fontSize: 13, fontWeight: "600" },
-  reciterStrip: { alignItems: "center", paddingVertical: 12 },
+  reciterStrip: { alignItems: "center", paddingVertical: 14 },
   reciterStripText: { fontSize: 12, fontWeight: "500" },
-  // Word mode
+
+  // ── Word mode ────────────────────────────────────────────────────────────────
   wordModeContainer: { gap: 8 },
   wordBismillah: { padding: 16, borderRadius: 12, borderWidth: 1, alignItems: "center", marginBottom: 4 },
   wordAyahBlock: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 10 },
