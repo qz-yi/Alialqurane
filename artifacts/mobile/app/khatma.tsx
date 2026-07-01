@@ -1,10 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useColors } from "@/hooks/useColors";
+import { useApp } from "@/context/AppContext";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -16,67 +17,250 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+// ── Local Quran data ──────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const QURAN_DATA = require("../assets/quran.json") as {
+  surahs: Array<{
+    number: number;
+    name: string;
+    englishName: string;
+    ayahs: Array<{ numberInSurah: number; text: string }>;
+  }>;
+};
+
+// ── Arabic numerals ───────────────────────────────────────────────────────────
 const AR = "٠١٢٣٤٥٦٧٨٩";
 const ar = (n: number) => n.toString().replace(/[0-9]/g, (d) => AR[+d]);
+const ayahGlyph = (n: number) => `\u06DD${ar(n)} `;
 
-// ── Juz metadata ─────────────────────────────────────────────────────────────
-const JUZ_INFO = [
-  { num: 1,  label: "الأوّل",            start: "الفاتحة ١",    end: "البقرة ١٤١"    },
-  { num: 2,  label: "الثاني",            start: "البقرة ١٤٢",  end: "البقرة ٢٥٢"   },
-  { num: 3,  label: "الثالث",            start: "البقرة ٢٥٣",  end: "آل عمران ٩٢"  },
-  { num: 4,  label: "الرابع",            start: "آل عمران ٩٣", end: "النساء ٢٣"    },
-  { num: 5,  label: "الخامس",            start: "النساء ٢٤",   end: "المائدة ٨١"   },
-  { num: 6,  label: "السادس",            start: "المائدة ٨٢",  end: "الأنعام ١١٠"  },
-  { num: 7,  label: "السابع",            start: "الأنعام ١١١", end: "الأعراف ٨٧"   },
-  { num: 8,  label: "الثامن",            start: "الأعراف ٨٨",  end: "الأنفال ٤٠"   },
-  { num: 9,  label: "التاسع",            start: "الأنفال ٤١",  end: "التوبة ٩٢"    },
-  { num: 10, label: "العاشر",            start: "التوبة ٩٣",   end: "هود ٥"        },
-  { num: 11, label: "الحادي عشر",        start: "هود ٦",       end: "يوسف ٥٢"      },
-  { num: 12, label: "الثاني عشر",        start: "يوسف ٥٣",    end: "إبراهيم ٥٢"   },
-  { num: 13, label: "الثالث عشر",        start: "الحجر ١",     end: "النحل ١٢٨"    },
-  { num: 14, label: "الرابع عشر",        start: "الإسراء ١",   end: "الكهف ٧٤"     },
-  { num: 15, label: "الخامس عشر",        start: "الكهف ٧٥",   end: "طه ١٣٥"       },
-  { num: 16, label: "السادس عشر",        start: "الأنبياء ١",  end: "الحج ٧٨"      },
-  { num: 17, label: "السابع عشر",        start: "المؤمنون ١",  end: "الفرقان ٢٠"   },
-  { num: 18, label: "الثامن عشر",        start: "الفرقان ٢١",  end: "النمل ٥٥"     },
-  { num: 19, label: "التاسع عشر",        start: "النمل ٥٦",    end: "العنكبوت ٤٥"  },
-  { num: 20, label: "العشرون",           start: "العنكبوت ٤٦", end: "الأحزاب ٣٠"   },
-  { num: 21, label: "الحادي والعشرون",   start: "الأحزاب ٣١",  end: "يس ٢٧"        },
-  { num: 22, label: "الثاني والعشرون",   start: "يس ٢٨",       end: "الزمر ٣١"     },
-  { num: 23, label: "الثالث والعشرون",   start: "الزمر ٣٢",    end: "فصّلت ٤٦"     },
-  { num: 24, label: "الرابع والعشرون",   start: "فصّلت ٤٧",   end: "الجاثية ٣٧"   },
-  { num: 25, label: "الخامس والعشرون",   start: "الأحقاف ١",   end: "الذاريات ٣٠"  },
-  { num: 26, label: "السادس والعشرون",   start: "الذاريات ٣١", end: "الحديد ٢٩"    },
-  { num: 27, label: "السابع والعشرون",   start: "المجادلة ١",  end: "التحريم ١٢"   },
-  { num: 28, label: "الثامن والعشرون",   start: "الملك ١",     end: "المرسلات ٥٠"  },
-  { num: 29, label: "التاسع والعشرون",   start: "النبأ ١",     end: "المطففين ٣٦"  },
-  { num: 30, label: "الثلاثون",          start: "عبس ١",       end: "الناس ٦"      },
+// ═══════════════════════════════════════════════════════════════════════════════
+// JUZ BOUNDARY TABLE
+// Each entry marks where that Juz STARTS.  Index 30 is the sentinel (past Quran).
+// ═══════════════════════════════════════════════════════════════════════════════
+const JUZ_START: { s: number; a: number }[] = [
+  { s: 1,   a: 1   }, // Juz  1
+  { s: 2,   a: 142 }, // Juz  2
+  { s: 2,   a: 253 }, // Juz  3
+  { s: 3,   a: 93  }, // Juz  4
+  { s: 4,   a: 24  }, // Juz  5
+  { s: 5,   a: 82  }, // Juz  6
+  { s: 6,   a: 111 }, // Juz  7
+  { s: 7,   a: 88  }, // Juz  8
+  { s: 8,   a: 41  }, // Juz  9
+  { s: 9,   a: 93  }, // Juz 10
+  { s: 11,  a: 6   }, // Juz 11
+  { s: 12,  a: 53  }, // Juz 12
+  { s: 15,  a: 1   }, // Juz 13
+  { s: 17,  a: 1   }, // Juz 14
+  { s: 18,  a: 75  }, // Juz 15
+  { s: 21,  a: 1   }, // Juz 16
+  { s: 23,  a: 1   }, // Juz 17
+  { s: 25,  a: 21  }, // Juz 18
+  { s: 27,  a: 56  }, // Juz 19
+  { s: 29,  a: 46  }, // Juz 20
+  { s: 33,  a: 31  }, // Juz 21
+  { s: 36,  a: 28  }, // Juz 22
+  { s: 39,  a: 32  }, // Juz 23
+  { s: 41,  a: 47  }, // Juz 24
+  { s: 46,  a: 1   }, // Juz 25
+  { s: 51,  a: 31  }, // Juz 26
+  { s: 58,  a: 1   }, // Juz 27
+  { s: 67,  a: 1   }, // Juz 28
+  { s: 78,  a: 1   }, // Juz 29
+  { s: 84,  a: 1   }, // Juz 30
+  { s: 115, a: 1   }, // sentinel
 ];
 
+// ── Juz metadata labels ───────────────────────────────────────────────────────
+const JUZ_LABELS = [
+  "الأوّل","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن",
+  "التاسع","العاشر","الحادي عشر","الثاني عشر","الثالث عشر","الرابع عشر",
+  "الخامس عشر","السادس عشر","السابع عشر","الثامن عشر","التاسع عشر","العشرون",
+  "الحادي والعشرون","الثاني والعشرون","الثالث والعشرون","الرابع والعشرون",
+  "الخامس والعشرون","السادس والعشرون","السابع والعشرون","الثامن والعشرون",
+  "التاسع والعشرون","الثلاثون",
+];
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AYAH RANGE HELPERS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+interface AyahRange { fromS: number; fromA: number; toS: number; toA: number }
+
+function getJuzRange(juzIdx: number): AyahRange {
+  const start = JUZ_START[juzIdx];
+  const next  = JUZ_START[juzIdx + 1];
+  let toS: number, toA: number;
+  if (next.a > 1) {
+    toS = next.s; toA = next.a - 1;
+  } else {
+    toS = next.s - 1;
+    toA = QURAN_DATA.surahs[toS - 1]?.ayahs.length ?? 1;
+  }
+  return { fromS: start.s, fromA: start.a, toS, toA };
+}
+
+function countAyahsInRange(r: AyahRange): number {
+  let n = 0;
+  for (let s = r.fromS; s <= r.toS; s++) {
+    const len = QURAN_DATA.surahs[s - 1].ayahs.length;
+    n += (s === r.toS ? r.toA : len) - (s === r.fromS ? r.fromA : 1) + 1;
+  }
+  return n;
+}
+
+/** Advance `count` ayahs from (s,a), returns the position of the last included ayah */
+function advanceAyahs(fromS: number, fromA: number, count: number): { s: number; a: number } {
+  let rem = count - 1; // -1 because fromA counts as the first ayah
+  let s = fromS, a = fromA;
+  while (rem > 0 && s <= 114) {
+    const len = QURAN_DATA.surahs[s - 1].ayahs.length;
+    const left = len - a;
+    if (rem <= left) { a += rem; rem = 0; }
+    else { rem -= left + 1; s++; a = 1; }
+  }
+  return { s: Math.min(s, 114), a };
+}
+
+/** Given a juz range, return the start of its Nth third (0-indexed 0,1,2) */
+function juzThirdStart(juzIdx: number, third: number): { s: number; a: number } {
+  const r = getJuzRange(juzIdx);
+  if (third === 0) return { s: r.fromS, a: r.fromA };
+  const total = countAyahsInRange(r);
+  const skip  = Math.floor((total * third) / 3);
+  return advanceAyahs(r.fromS, r.fromA, skip + 1);
+}
+
+// ── Plan day-range computation ─────────────────────────────────────────────────
+
+// 7-day grouping: [startJuzIdx, endJuzIdx) exclusive
+const PLAN_7_BOUNDS = [[0,5],[5,10],[10,14],[14,18],[18,22],[22,26],[26,30]];
+
+function getDayRange(planDays: number, dayIdx: number): AyahRange | null {
+  if (dayIdx < 0) return null;
+
+  if (planDays === 30) {
+    if (dayIdx >= 30) return null;
+    return getJuzRange(dayIdx);
+  }
+
+  if (planDays === 7) {
+    if (dayIdx >= 7) return null;
+    const [startJ, endJ] = PLAN_7_BOUNDS[dayIdx];
+    const first = getJuzRange(startJ);
+    const last  = getJuzRange(endJ - 1);
+    return { fromS: first.fromS, fromA: first.fromA, toS: last.toS, toA: last.toA };
+  }
+
+  if (planDays === 60) {
+    // half-juz per day: day D → juzIdx=D÷2, half=D%2
+    if (dayIdx >= 60) return null;
+    const juzIdx = Math.floor(dayIdx / 2);
+    const half   = dayIdx % 2;
+    const r      = getJuzRange(juzIdx);
+    const total  = countAyahsInRange(r);
+    const halfN  = Math.floor(total / 2);
+    if (half === 0) {
+      const end = advanceAyahs(r.fromS, r.fromA, halfN);
+      return { fromS: r.fromS, fromA: r.fromA, toS: end.s, toA: end.a };
+    } else {
+      const start = advanceAyahs(r.fromS, r.fromA, halfN + 1);
+      return { fromS: start.s, fromA: start.a, toS: r.toS, toA: r.toA };
+    }
+  }
+
+  if (planDays === 90) {
+    // third-juz per day
+    if (dayIdx >= 90) return null;
+    const juzIdx = Math.floor(dayIdx / 3);
+    const third  = dayIdx % 3;
+    const r      = getJuzRange(juzIdx);
+    const st     = juzThirdStart(juzIdx, third);
+    const en     = third < 2 ? (() => {
+      const nextSt = juzThirdStart(juzIdx, third + 1);
+      // end is one before nextSt
+      if (nextSt.a > 1) return { s: nextSt.s, a: nextSt.a - 1 };
+      const ps = nextSt.s - 1;
+      return { s: ps, a: QURAN_DATA.surahs[ps - 1].ayahs.length };
+    })() : { s: r.toS, a: r.toA };
+    return { fromS: st.s, fromA: st.a, toS: en.s, toA: en.a };
+  }
+
+  return null;
+}
+
+// ── Collect actual ayah entries for rendering ─────────────────────────────────
+interface AyahEntry {
+  surahNum:    number;
+  surahName:   string;
+  ayahNum:     number;
+  text:        string;
+  isNewSurah:  boolean;
+}
+
+function collectAyahs(r: AyahRange): AyahEntry[] {
+  const result: AyahEntry[] = [];
+  for (let s = r.fromS; s <= r.toS && s <= 114; s++) {
+    const surahData = QURAN_DATA.surahs[s - 1];
+    const startA = s === r.fromS ? r.fromA : 1;
+    const endA   = s === r.toS   ? r.toA   : surahData.ayahs.length;
+    for (let a = startA; a <= endA; a++) {
+      result.push({
+        surahNum:   s,
+        surahName:  surahData.name,
+        ayahNum:    a,
+        text:       surahData.ayahs[a - 1]?.text ?? "",
+        isNewSurah: a === 1,
+      });
+    }
+  }
+  return result;
+}
+
+// Determine which juz(es) a range belongs to (for display label)
+function rangeJuzLabel(r: AyahRange): string {
+  let startJuz = -1, endJuz = -1;
+  for (let i = 0; i < 30; i++) {
+    const jr = getJuzRange(i);
+    if (startJuz < 0 && (r.fromS > jr.fromS || (r.fromS === jr.fromS && r.fromA >= jr.fromA))) startJuz = i + 1;
+    if (r.toS < jr.toS || (r.toS === jr.toS && r.toA <= jr.toA)) { endJuz = i + 1; break; }
+  }
+  if (endJuz < 0) endJuz = 30;
+  return startJuz === endJuz ? `الجزء ${JUZ_LABELS[startJuz - 1]}` : `الجزء ${ar(startJuz)}–${ar(endJuz)}`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANS
+// ═══════════════════════════════════════════════════════════════════════════════
 const PLANS = [
-  { days: 7,  label: "٧ أيام",  sub: "٤ أجزاء يومياً",  color: "#EF4444", intensity: "مكثّف" },
-  { days: 30, label: "٣٠ يوماً", sub: "جزء يومياً",      color: "#10B981", intensity: "متوازن" },
-  { days: 60, label: "٦٠ يوماً", sub: "نصف جزء يومياً",  color: "#6366F1", intensity: "مريح" },
-  { days: 90, label: "٩٠ يوماً", sub: "ثلث جزء يومياً",  color: "#F59E0B", intensity: "هادئ" },
+  { days: 7,  label: "٧ أيام",  sub: "٤–٥ أجزاء يومياً", color: "#EF4444", intensity: "مكثّف"  },
+  { days: 30, label: "٣٠ يوماً", sub: "جزء يومياً",       color: "#10B981", intensity: "متوازن" },
+  { days: 60, label: "٦٠ يوماً", sub: "نصف جزء يومياً",   color: "#6366F1", intensity: "مريح"   },
+  { days: 90, label: "٩٠ يوماً", sub: "ثلث جزء يومياً",   color: "#F59E0B", intensity: "هادئ"   },
 ];
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// DATA MODEL  (v2 — day-based progress)
+// ═══════════════════════════════════════════════════════════════════════════════
 interface KhatmaData {
-  planDays: number;
-  startDate: string;
-  completedJuz: number[];
+  planDays:         number;
+  startDate:        string;
+  completedDays:    number[];   // day indices (0-based) marked as done, in order
   remindersEnabled: boolean;
 }
 
-const STORAGE_KEY = "khatma_v1";
+const STORAGE_KEY = "khatma_v2";
 
 export default function KhatmaScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { fontSize, isDark } = useApp();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const [khatma, setKhatma] = useState<KhatmaData | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded]  = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY).then((v) => {
@@ -92,23 +276,27 @@ export default function KhatmaScreen() {
 
   const startPlan = useCallback(async (days: number) => {
     const data: KhatmaData = {
-      planDays: days,
-      startDate: new Date().toISOString().split("T")[0],
-      completedJuz: [],
+      planDays:         days,
+      startDate:        new Date().toISOString().split("T")[0],
+      completedDays:    [],
       remindersEnabled: false,
     };
     await save(data);
   }, [save]);
 
-  const toggleJuz = useCallback(async (juzNum: number) => {
+  const markTodayDone = useCallback(async () => {
     if (!khatma) return;
-    const set = new Set(khatma.completedJuz);
-    if (set.has(juzNum)) set.delete(juzNum); else set.add(juzNum);
-    const updated = { ...khatma, completedJuz: Array.from(set).sort((a, b) => a - b) };
+    const currentDayIdx = khatma.completedDays.length;
+    const updated: KhatmaData = {
+      ...khatma,
+      completedDays: [...khatma.completedDays, currentDayIdx],
+    };
     await save(updated);
-
-    if (set.size === 30) {
-      Alert.alert("مبارك! 🎉", "بارك الله فيك — أتممت ختمة القرآن الكريم كاملة.", [{ text: "الحمد لله" }]);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (updated.completedDays.length >= updated.planDays) {
+      setTimeout(() => {
+        Alert.alert("مبارك! 🎉", "بارك الله فيك — أتممت ختمة القرآن الكريم كاملة.\nنسألك أن تدعو لنا بظهر الغيب.", [{ text: "الحمد لله" }]);
+      }, 400);
     }
   }, [khatma, save]);
 
@@ -118,8 +306,11 @@ export default function KhatmaScreen() {
       "هل تريد حذف التقدم الحالي وبدء ختمة جديدة؟",
       [
         { text: "إلغاء", style: "cancel" },
-        { text: "إعادة", style: "destructive", onPress: async () => { await AsyncStorage.removeItem(STORAGE_KEY); setKhatma(null); } },
-      ]
+        {
+          text: "إعادة", style: "destructive",
+          onPress: async () => { await AsyncStorage.removeItem(STORAGE_KEY); setKhatma(null); },
+        },
+      ],
     );
   }, []);
 
@@ -133,8 +324,8 @@ export default function KhatmaScreen() {
           return;
         }
         await Notifications.scheduleNotificationAsync({
-          content: { title: "📖 موعد القراءة اليومي", body: "لا تنسَ قراءة وردك اليومي من القرآن الكريم", sound: true },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: 8, minute: 0 },
+          content: { title: "📖 موعد ورد القرآن اليومي", body: "حان وقت قراءة وردك من القرآن الكريم", sound: true },
+          trigger:  { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: 8, minute: 0 },
         });
       }
       await save({ ...khatma, remindersEnabled: true });
@@ -144,28 +335,25 @@ export default function KhatmaScreen() {
     }
   }, [khatma, save]);
 
-  // ── Derived stats ────────────────────────────────────────────────────────────
-  const stats = khatma ? (() => {
-    const done = khatma.completedJuz.length;
-    const pct = (done / 30) * 100;
-    const startMs = new Date(khatma.startDate).getTime();
-    const elapsed = Math.max(1, Math.floor((Date.now() - startMs) / 86400000));
-    const pace = done / elapsed;
-    const remaining = 30 - done;
-    const etaDays = pace > 0 ? Math.ceil(remaining / pace) : null;
-    const eta = etaDays
-      ? new Date(Date.now() + etaDays * 86400000).toLocaleDateString("ar-SA", { day: "numeric", month: "long", year: "numeric" })
-      : null;
-    const daysElapsed = elapsed;
-    const targetPace = 30 / khatma.planDays;
-    const expectedDone = Math.min(30, Math.round(elapsed * targetPace));
-    const onTrack = done >= expectedDone;
-    return { done, pct, pace, etaDays, eta, daysElapsed, onTrack, expectedDone };
-  })() : null;
+  // ── Derived data ─────────────────────────────────────────────────────────────
+  const plan          = PLANS.find((p) => p.days === (khatma?.planDays ?? 30)) ?? PLANS[1];
+  const currentDayIdx = khatma?.completedDays.length ?? 0;
+  const isFinished    = khatma ? currentDayIdx >= khatma.planDays : false;
+  const pct           = khatma ? Math.min(100, (currentDayIdx / khatma.planDays) * 100) : 0;
+
+  const dayRange  = useMemo(() => khatma ? getDayRange(khatma.planDays, currentDayIdx) : null, [khatma, currentDayIdx]);
+  const dayAyahs  = useMemo(() => dayRange ? collectAyahs(dayRange) : [], [dayRange]);
+  const juzLabel  = useMemo(() => dayRange ? rangeJuzLabel(dayRange) : "", [dayRange]);
+  const ayahCount = dayAyahs.length;
+
+  // ── Colours ───────────────────────────────────────────────────────────────────
+  const parchment   = isDark ? "#1C1A14" : "#FBF9F4";
+  const inkColor    = isDark ? "#EDE8D9" : "#1A1008";
+  const borderColor = isDark ? "#6B5A3A" : "#C9A84C";
 
   if (!loaded) return null;
 
-  // ── Plan selection screen ────────────────────────────────────────────────────
+  // ═══ PLAN SELECTION SCREEN ═══════════════════════════════════════════════════
   if (!khatma) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -183,31 +371,23 @@ export default function KhatmaScreen() {
 
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}>
           <View style={[styles.introBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.introAyah, { color: colors.primary }]}>
-              ﴿وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا﴾
-            </Text>
+            <Text style={[styles.introAyah, { color: colors.primary }]}>﴿وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا﴾</Text>
             <Text style={[styles.introRef, { color: colors.mutedForeground }]}>المزمل: ٤</Text>
           </View>
 
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>اختر مدة الختمة</Text>
 
-          {PLANS.map((plan) => (
-            <Pressable
-              key={plan.days}
-              onPress={() => startPlan(plan.days)}
+          {PLANS.map((p) => (
+            <Pressable key={p.days} onPress={() => startPlan(p.days)}
               style={({ pressed }) => [styles.planCard, { opacity: pressed ? 0.88 : 1 }]}
             >
-              <LinearGradient
-                colors={[plan.color + "EE", plan.color + "AA"]}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                style={styles.planGradient}
-              >
+              <LinearGradient colors={[p.color + "EE", p.color + "AA"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.planGradient}>
                 <View style={styles.planLeft}>
-                  <Text style={styles.planDays}>{plan.label}</Text>
-                  <Text style={styles.planSub}>{plan.sub}</Text>
+                  <Text style={styles.planDays}>{p.label}</Text>
+                  <Text style={styles.planSub}>{p.sub}</Text>
                 </View>
                 <View style={[styles.planBadge, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
-                  <Text style={styles.planIntensity}>{plan.intensity}</Text>
+                  <Text style={styles.planIntensity}>{p.intensity}</Text>
                 </View>
                 <Feather name="chevron-left" size={20} color="rgba(255,255,255,0.8)" />
               </LinearGradient>
@@ -217,7 +397,7 @@ export default function KhatmaScreen() {
           <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Feather name="info" size={16} color={colors.primary} />
             <Text style={[styles.infoText, { color: colors.mutedForeground }]}>
-              القرآن الكريم يحتوي على ٣٠ جزءاً. يمكنك وضع علامة على الأجزاء التي أتممت قراءتها وتتبع تقدمك يوماً بيوم.
+              ستُعرض عليك الآيات المقررة لكل يوم مباشرةً داخل الشاشة. اقرأ وردك ثم اضغط "تمت قراءة ورد اليوم" للانتقال إلى اليوم التالي.
             </Text>
           </View>
         </ScrollView>
@@ -225,175 +405,220 @@ export default function KhatmaScreen() {
     );
   }
 
-  // ── Progress screen ──────────────────────────────────────────────────────────
-  const plan = PLANS.find((p) => p.days === khatma.planDays) ?? PLANS[1];
+  // ═══ COMPLETION SCREEN ════════════════════════════════════════════════════════
+  if (isFinished) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+          style={[styles.header, { paddingTop: topPad + 10 }]}
+        >
+          <Pressable onPress={() => router.back()} style={styles.backBtn}>
+            <Feather name="chevron-right" size={22} color="#fff" />
+          </Pressable>
+          <Text style={styles.headerTitle}>ختمة القرآن الكريم</Text>
+          <Text style={styles.headerSub}>اكتملت الختمة 🎉</Text>
+        </LinearGradient>
+        <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32, alignItems: "center" }]}>
+          <View style={[styles.completionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.completionEmoji]}>🌙</Text>
+            <Text style={[styles.completionTitle, { color: colors.foreground }]}>بارك الله فيك!</Text>
+            <Text style={[styles.completionSub, { color: colors.mutedForeground }]}>
+              أتممت ختمة القرآن الكريم في {ar(khatma.planDays)} يوماً.{"\n"}
+              نسأل الله أن يجعلها في ميزان حسناتك.
+            </Text>
+            <Pressable onPress={resetPlan} style={[styles.newKhatmaBtn, { backgroundColor: colors.primary }]}>
+              <Feather name="refresh-cw" size={16} color="#fff" />
+              <Text style={styles.newKhatmaBtnText}>بدء ختمة جديدة</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
+  // ═══ MAIN READING SCREEN ═════════════════════════════════════════════════════
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <LinearGradient
-        colors={[colors.gradientStart, colors.gradientEnd]}
-        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      {/* Header */}
+      <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: topPad + 10 }]}
       >
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="chevron-right" size={22} color="#fff" />
         </Pressable>
         <Text style={styles.headerTitle}>ختمة القرآن الكريم</Text>
-        <Text style={styles.headerSub}>خطة {plan.label}</Text>
+        <Text style={styles.headerSub}>خطة {plan.label} · اليوم {ar(currentDayIdx + 1)} من {ar(khatma.planDays)}</Text>
       </LinearGradient>
 
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}>
-        {/* Progress card */}
-        <View style={[styles.progressCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.progressTop}>
-            <Text style={[styles.progressFraction, { color: colors.foreground }]}>
-              {ar(stats!.done)} / {ar(30)} جزء
-            </Text>
-            <Text style={[styles.progressPct, { color: colors.primary }]}>
-              {ar(Math.round(stats!.pct))}٪
-            </Text>
-          </View>
+      {/* Progress bar strip */}
+      <View style={[styles.progressStrip, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <View style={styles.progressStripRow}>
+          <Text style={[styles.progressLabel, { color: colors.mutedForeground }]}>
+            {ar(currentDayIdx)} / {ar(khatma.planDays)} يوماً
+          </Text>
+          <Text style={[styles.progressPct, { color: plan.color }]}>{ar(Math.round(pct))}٪</Text>
+        </View>
+        <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+          <View style={[styles.progressFill, { width: `${pct}%` as any, backgroundColor: plan.color }]} />
+        </View>
+      </View>
 
-          {/* Progress bar */}
-          <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-            <View style={[styles.progressFill, { width: `${stats!.pct}%` as any, backgroundColor: plan.color }]} />
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 120 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Today's portion header */}
+        <View style={[styles.portionHeader, { backgroundColor: plan.color + "18", borderColor: plan.color + "40" }]}>
+          <View style={styles.portionHeaderLeft}>
+            <Feather name="book-open" size={16} color={plan.color} />
+            <Text style={[styles.portionHeaderTitle, { color: plan.color }]}>{juzLabel}</Text>
           </View>
-
-          <View style={styles.progressStats}>
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.foreground }]}>{ar(stats!.daysElapsed)}</Text>
-              <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>يوم مضى</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.foreground }]}>{ar(30 - stats!.done)}</Text>
-              <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>جزء متبقٍ</Text>
-            </View>
-            <View style={styles.statItem}>
-              <View style={[styles.trackBadge, { backgroundColor: stats!.onTrack ? "#10B981" + "20" : "#EF4444" + "20" }]}>
-                <Feather name={stats!.onTrack ? "trending-up" : "trending-down"} size={12} color={stats!.onTrack ? "#10B981" : "#EF4444"} />
-                <Text style={[styles.trackBadgeText, { color: stats!.onTrack ? "#10B981" : "#EF4444" }]}>
-                  {stats!.onTrack ? "في الموعد" : "متأخر"}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {stats!.eta && (
-            <View style={[styles.etaBanner, { backgroundColor: colors.primary + "12", borderColor: colors.primary + "30" }]}>
-              <Feather name="calendar" size={13} color={colors.primary} />
-              <Text style={[styles.etaText, { color: colors.primary }]}>
-                إتمام الختمة المتوقّع: {stats!.eta}
-              </Text>
-            </View>
-          )}
+          <Text style={[styles.portionHeaderCount, { color: colors.mutedForeground }]}>
+            {ar(ayahCount)} آية
+          </Text>
         </View>
 
-        {/* Actions row */}
-        <View style={styles.actionRow}>
+        {/* ── Parchment reading area ─────────────────────────────────────────── */}
+        <View style={[styles.pageOuter, { borderColor: borderColor + "AA", backgroundColor: parchment }]}>
+          <View style={[styles.pageInner, { borderColor: borderColor + "55" }]}>
+
+            <View style={[styles.ornamentRow, { borderBottomColor: borderColor + "60" }]}>
+              <Text style={[styles.ornamentText, { color: borderColor }]}>❧ ✦ ❧</Text>
+            </View>
+
+            {/* Render ayahs continuously; insert surah dividers when crossing surahs */}
+            <Text
+              style={[styles.pageText, { fontSize, lineHeight: fontSize * 2.4, color: inkColor }]}
+              textBreakStrategy="balanced"
+            >
+              {dayAyahs.map((entry, idx) => {
+                const prevEntry = idx > 0 ? dayAyahs[idx - 1] : null;
+                const showDivider = entry.isNewSurah && prevEntry && entry.surahNum !== prevEntry.surahNum;
+                return (
+                  <Text key={`${entry.surahNum}-${entry.ayahNum}`}>
+                    {showDivider
+                      ? <Text style={{ color: borderColor, fontSize: fontSize * 0.72, fontWeight: "700" }}>
+                          {`\n― ${entry.surahName} ―\n`}
+                        </Text>
+                      : null}
+                    {/* Bismillah before each new surah (except Tawba & Fatiha) */}
+                    {entry.isNewSurah && entry.surahNum !== 9 && idx > 0
+                      ? <Text style={{ color: borderColor, fontSize: fontSize * 0.85, fontWeight: "500" }}>
+                          {"بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\n"}
+                        </Text>
+                      : null}
+                    <Text style={{ color: inkColor }}>{entry.text}</Text>
+                    <Text style={{ color: borderColor, fontSize: fontSize * 0.82 }}>
+                      {"\u00A0"}{ayahGlyph(entry.ayahNum)}
+                    </Text>
+                  </Text>
+                );
+              })}
+            </Text>
+
+            <View style={[styles.ornamentRowBottom, { borderTopColor: borderColor + "60" }]}>
+              <Text style={[styles.ornamentText, { color: borderColor }]}>❧ ✦ ❧</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Actions */}
+        <View style={styles.actionsRow}>
           <Pressable
             onPress={toggleReminders}
-            style={[styles.actionBtn, { backgroundColor: khatma.remindersEnabled ? colors.primary + "20" : colors.card, borderColor: khatma.remindersEnabled ? colors.primary + "60" : colors.border }]}
+            style={[styles.actionBtn, {
+              backgroundColor: khatma.remindersEnabled ? colors.primary + "18" : colors.card,
+              borderColor:     khatma.remindersEnabled ? colors.primary + "50" : colors.border,
+            }]}
           >
-            <Feather name={khatma.remindersEnabled ? "bell" : "bell-off"} size={15} color={khatma.remindersEnabled ? colors.primary : colors.mutedForeground} />
+            <Feather name={khatma.remindersEnabled ? "bell" : "bell-off"} size={14}
+              color={khatma.remindersEnabled ? colors.primary : colors.mutedForeground} />
             <Text style={[styles.actionBtnText, { color: khatma.remindersEnabled ? colors.primary : colors.mutedForeground }]}>
-              {khatma.remindersEnabled ? "تنبيه يومي · مفعّل" : "تفعيل التنبيه"}
+              {khatma.remindersEnabled ? "تنبيه مفعّل" : "تفعيل التنبيه"}
             </Text>
           </Pressable>
-          <Pressable
-            onPress={resetPlan}
-            style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <Feather name="refresh-cw" size={15} color="#EF4444" />
+          <Pressable onPress={resetPlan} style={[styles.actionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="refresh-cw" size={14} color="#EF4444" />
             <Text style={[styles.actionBtnText, { color: "#EF4444" }]}>إعادة الختمة</Text>
           </Pressable>
         </View>
-
-        {/* Juz list */}
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الأجزاء — اضغط للتحديد</Text>
-
-        {JUZ_INFO.map((juz) => {
-          const done = khatma.completedJuz.includes(juz.num);
-          return (
-            <Pressable
-              key={juz.num}
-              onPress={() => toggleJuz(juz.num)}
-              style={({ pressed }) => [
-                styles.juzRow,
-                {
-                  backgroundColor: done ? colors.primary + "12" : colors.card,
-                  borderColor: done ? colors.primary + "60" : colors.border,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}
-            >
-              {/* Juz number badge */}
-              <View style={[styles.juzNumBadge, { backgroundColor: done ? colors.primary : colors.border }]}>
-                <Text style={[styles.juzNumText, { color: done ? "#fff" : colors.mutedForeground }]}>{ar(juz.num)}</Text>
-              </View>
-
-              <View style={styles.juzInfo}>
-                <Text style={[styles.juzLabel, { color: colors.foreground }]}>الجزء {juz.label}</Text>
-                <Text style={[styles.juzRange, { color: colors.mutedForeground }]}>
-                  {juz.start} — {juz.end}
-                </Text>
-              </View>
-
-              <View style={[styles.juzCheck, { borderColor: done ? colors.primary : colors.border, backgroundColor: done ? colors.primary : "transparent" }]}>
-                {done && <Feather name="check" size={13} color="#fff" />}
-              </View>
-            </Pressable>
-          );
-        })}
       </ScrollView>
+
+      {/* ── Sticky "Mark Done" button ── */}
+      <View style={[styles.markDoneContainer, { paddingBottom: insets.bottom + 10, backgroundColor: colors.background, borderTopColor: colors.border }]}>
+        <Pressable
+          onPress={markTodayDone}
+          style={({ pressed }) => [styles.markDoneBtn, { backgroundColor: plan.color, opacity: pressed ? 0.88 : 1 }]}
+        >
+          <Feather name="check-circle" size={20} color="#fff" />
+          <Text style={styles.markDoneBtnText}>تمت قراءة ورد اليوم</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { paddingHorizontal: 20, paddingBottom: 20 },
-  backBtn: { marginBottom: 8 },
-  headerTitle: { fontSize: 24, fontWeight: "700", color: "#fff", textAlign: "center" },
-  headerSub: { fontSize: 13, color: "rgba(255,255,255,0.78)", textAlign: "center", marginTop: 4 },
-  scroll: { paddingHorizontal: 16, paddingTop: 16, gap: 12 },
-  introBanner: { borderRadius: 16, borderWidth: 1, padding: 18, alignItems: "center", gap: 4 },
-  introAyah: { fontSize: 20, fontWeight: "700", textAlign: "center", writingDirection: "rtl" },
-  introRef: { fontSize: 12 },
-  sectionTitle: { fontSize: 15, fontWeight: "700", textAlign: "right" },
-  planCard: { borderRadius: 16, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.15, shadowRadius: 8, elevation: 4 },
-  planGradient: { flexDirection: "row", alignItems: "center", paddingVertical: 18, paddingHorizontal: 18, gap: 14 },
-  planLeft: { flex: 1, gap: 2 },
-  planDays: { fontSize: 20, fontWeight: "800", color: "#fff" },
-  planSub: { fontSize: 13, color: "rgba(255,255,255,0.85)" },
-  planBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  planIntensity: { fontSize: 12, fontWeight: "700", color: "#fff" },
-  infoCard: { flexDirection: "row", gap: 10, padding: 14, borderRadius: 12, borderWidth: 1, alignItems: "flex-start" },
-  infoText: { flex: 1, fontSize: 13, lineHeight: 20, textAlign: "right" },
-  // Progress
-  progressCard: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 14 },
-  progressTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  progressFraction: { fontSize: 18, fontWeight: "700" },
-  progressPct: { fontSize: 22, fontWeight: "800" },
-  progressTrack: { height: 10, borderRadius: 8, overflow: "hidden" },
-  progressFill: { height: 10, borderRadius: 8 },
-  progressStats: { flexDirection: "row", justifyContent: "space-around" },
-  statItem: { alignItems: "center", gap: 4 },
-  statValue: { fontSize: 20, fontWeight: "700" },
-  statLabel: { fontSize: 11, fontWeight: "500" },
-  trackBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
-  trackBadgeText: { fontSize: 12, fontWeight: "700" },
-  etaBanner: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, borderWidth: 1 },
-  etaText: { fontSize: 13, fontWeight: "600" },
-  // Actions
-  actionRow: { flexDirection: "row", gap: 10 },
-  actionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
-  actionBtnText: { fontSize: 13, fontWeight: "600" },
-  // Juz
-  juzRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 14, borderWidth: 1 },
-  juzNumBadge: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  juzNumText: { fontSize: 16, fontWeight: "800" },
-  juzInfo: { flex: 1, gap: 2 },
-  juzLabel: { fontSize: 14, fontWeight: "700", textAlign: "right" },
-  juzRange: { fontSize: 11, textAlign: "right" },
-  juzCheck: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  container:         { flex: 1 },
+  header:            { paddingHorizontal: 20, paddingBottom: 20 },
+  backBtn:           { marginBottom: 8 },
+  headerTitle:       { fontSize: 22, fontWeight: "700", color: "#fff", textAlign: "center" },
+  headerSub:         { fontSize: 13, color: "rgba(255,255,255,0.8)", textAlign: "center", marginTop: 4 },
+  scroll:            { paddingHorizontal: 14, paddingTop: 14, gap: 14 },
+
+  // ── Progress strip ──
+  progressStrip:     { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, gap: 6 },
+  progressStripRow:  { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  progressLabel:     { fontSize: 12, fontWeight: "500" },
+  progressPct:       { fontSize: 14, fontWeight: "800" },
+  progressTrack:     { height: 6, borderRadius: 4, overflow: "hidden" },
+  progressFill:      { height: 6, borderRadius: 4 },
+
+  // ── Plan selection ──
+  introBanner:       { borderRadius: 16, borderWidth: 1, padding: 18, alignItems: "center", gap: 4 },
+  introAyah:         { fontSize: 20, fontWeight: "700", textAlign: "center", writingDirection: "rtl" },
+  introRef:          { fontSize: 12 },
+  sectionTitle:      { fontSize: 15, fontWeight: "700", textAlign: "right" },
+  planCard:          { borderRadius: 16, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.15, shadowRadius: 8, elevation: 4 },
+  planGradient:      { flexDirection: "row", alignItems: "center", paddingVertical: 18, paddingHorizontal: 18, gap: 14 },
+  planLeft:          { flex: 1, gap: 2 },
+  planDays:          { fontSize: 20, fontWeight: "800", color: "#fff" },
+  planSub:           { fontSize: 13, color: "rgba(255,255,255,0.85)" },
+  planBadge:         { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  planIntensity:     { fontSize: 12, fontWeight: "700", color: "#fff" },
+  infoCard:          { flexDirection: "row", gap: 10, padding: 14, borderRadius: 12, borderWidth: 1, alignItems: "flex-start" },
+  infoText:          { flex: 1, fontSize: 13, lineHeight: 22, textAlign: "right" },
+
+  // ── Portion header ──
+  portionHeader:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
+  portionHeaderLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  portionHeaderTitle: { fontSize: 15, fontWeight: "700" },
+  portionHeaderCount: { fontSize: 13, fontWeight: "500" },
+
+  // ── Book-page ──
+  pageOuter:         { borderWidth: 2, borderRadius: 4, padding: 6, shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 8, elevation: 4 },
+  pageInner:         { borderWidth: 1, borderRadius: 2, overflow: "hidden" },
+  ornamentRow:       { alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
+  ornamentRowBottom: { alignItems: "center", paddingVertical: 10, borderTopWidth: 1 },
+  ornamentText:      { fontSize: 14, letterSpacing: 8 },
+  pageText:          { paddingHorizontal: 22, paddingVertical: 18, textAlign: "right", writingDirection: "rtl", fontWeight: "400", letterSpacing: 0.3 },
+
+  // ── Actions ──
+  actionsRow:        { flexDirection: "row", gap: 10 },
+  actionBtn:         { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
+  actionBtnText:     { fontSize: 12, fontWeight: "600" },
+
+  // ── Mark Done ──
+  markDoneContainer: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1 },
+  markDoneBtn:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 16, borderRadius: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 6 },
+  markDoneBtnText:   { fontSize: 18, fontWeight: "800", color: "#fff" },
+
+  // ── Completion ──
+  completionCard:    { borderRadius: 20, borderWidth: 1, padding: 32, alignItems: "center", gap: 16, width: "100%" },
+  completionEmoji:   { fontSize: 64 },
+  completionTitle:   { fontSize: 26, fontWeight: "800", textAlign: "center" },
+  completionSub:     { fontSize: 15, textAlign: "center", lineHeight: 26 },
+  newKhatmaBtn:      { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 14 },
+  newKhatmaBtnText:  { fontSize: 16, fontWeight: "700", color: "#fff" },
 });
