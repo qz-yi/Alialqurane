@@ -192,6 +192,29 @@ export default function QuranScreen() {
         renderItem={renderSurah}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <Pressable
+            onPress={() => router.push("/khatma")}
+            style={({ pressed }) => [
+              styles.khatmaCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                opacity: pressed ? 0.88 : 1,
+                transform: [{ scale: pressed ? 0.98 : 1 }],
+              },
+            ]}
+          >
+            <View style={[styles.khatmaIcon, { backgroundColor: colors.primary + "18" }]}>
+              <Feather name="book" size={18} color={colors.primary} />
+            </View>
+            <View style={styles.khatmaInfo}>
+              <Text style={[styles.khatmaTitle, { color: colors.foreground }]}>ختمة القرآن الكريم</Text>
+              <Text style={[styles.khatmaSub, { color: colors.mutedForeground }]}>تتبّع قراءتك وأتمّ ختمتك</Text>
+            </View>
+            <Feather name="chevron-left" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Feather name="book-open" size={40} color={colors.mutedForeground} />
@@ -350,5 +373,40 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
+  },
+  khatmaCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  khatmaIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  khatmaInfo: {
+    flex: 1,
+    alignItems: "flex-end",
+    gap: 2,
+  },
+  khatmaTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "right",
+  },
+  khatmaSub: {
+    fontSize: 12,
+    textAlign: "right",
   },
 });

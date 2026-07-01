@@ -2,10 +2,12 @@ import { AZKAR_CATEGORIES } from "@/constants/azkar";
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
 import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React, { useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -166,6 +168,26 @@ export default function AzkarScreen() {
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
+  // ── Daily completion tracking ─────────────────────────────────────────────
+  const [completedToday, setCompletedToday] = useState<Set<string>>(new Set());
+
+  useFocusEffect(
+    useCallback(() => {
+      const today = new Date().toISOString().split("T")[0];
+      Promise.all(
+        AZKAR_CATEGORIES.map((cat) =>
+          AsyncStorage.getItem(`azkar_done_${today}_${cat.id}`).then((v) => ({
+            id: cat.id,
+            done: v === "true",
+          }))
+        )
+      ).then((results) => {
+        const doneSet = new Set(results.filter((r) => r.done).map((r) => r.id));
+        setCompletedToday(doneSet);
+      });
+    }, [])
+  );
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <LinearGradient
@@ -217,8 +239,16 @@ export default function AzkarScreen() {
                   <View style={[styles.iconWrap, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
                     <Feather name={cat.icon as any} size={22} color="#FFFFFF" />
                   </View>
-                  <View style={[styles.countPill, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
-                    <Text style={styles.countText}>{cat.items.length}</Text>
+                  <View style={styles.cardPillsRow}>
+                    {completedToday.has(cat.id) && (
+                      <View style={[styles.donePill, { backgroundColor: "rgba(255,255,255,0.35)" }]}>
+                        <Feather name="check-circle" size={11} color="#FFFFFF" />
+                        <Text style={styles.donePillText}>اليوم ✓</Text>
+                      </View>
+                    )}
+                    <View style={[styles.countPill, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
+                      <Text style={styles.countText}>{cat.items.length}</Text>
+                    </View>
                   </View>
                 </View>
                 <Text style={styles.cardTitle}>{cat.title}</Text>
@@ -446,6 +476,24 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+  },
+  cardPillsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  donePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 20,
+  },
+  donePillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
   countPill: {
     paddingHorizontal: 10,

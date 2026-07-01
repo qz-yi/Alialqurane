@@ -72,15 +72,9 @@ function ClassicTabLayout() {
               style={StyleSheet.absoluteFill}
             />
           ) : isWeb ? (
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]}
-            />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]} />
           ) : null,
-        tabBarLabelStyle: {
-          fontSize: 10,
-          fontWeight: "600",
-          paddingBottom: 2,
-        },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "600", paddingBottom: 2 },
       }}
     >
       <Tabs.Screen
@@ -88,11 +82,7 @@ function ClassicTabLayout() {
         options={{
           title: t.profileTab,
           tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="person.crop.circle" tintColor={color} size={22} />
-            ) : (
-              <Feather name="user" size={21} color={color} />
-            ),
+            isIOS ? <SymbolView name="person.crop.circle" tintColor={color} size={22} /> : <Feather name="user" size={21} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -100,11 +90,7 @@ function ClassicTabLayout() {
         options={{
           title: t.quranTab,
           tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="book" tintColor={color} size={22} />
-            ) : (
-              <Feather name="book-open" size={21} color={color} />
-            ),
+            isIOS ? <SymbolView name="book" tintColor={color} size={22} /> : <Feather name="book-open" size={21} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -112,11 +98,7 @@ function ClassicTabLayout() {
         options={{
           title: t.prayersTab,
           tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="moon.zzz" tintColor={color} size={22} />
-            ) : (
-              <Feather name="clock" size={21} color={color} />
-            ),
+            isIOS ? <SymbolView name="moon.zzz" tintColor={color} size={22} /> : <Feather name="clock" size={21} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -124,11 +106,7 @@ function ClassicTabLayout() {
         options={{
           title: t.azkarTab,
           tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="moon.stars" tintColor={color} size={22} />
-            ) : (
-              <Feather name="moon" size={21} color={color} />
-            ),
+            isIOS ? <SymbolView name="moon.stars" tintColor={color} size={22} /> : <Feather name="moon" size={21} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -136,11 +114,7 @@ function ClassicTabLayout() {
         options={{
           title: t.learnTab,
           tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="graduationcap" tintColor={color} size={22} />
-            ) : (
-              <Feather name="award" size={21} color={color} />
-            ),
+            isIOS ? <SymbolView name="graduationcap" tintColor={color} size={22} /> : <Feather name="award" size={21} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -148,11 +122,7 @@ function ClassicTabLayout() {
         options={{
           title: t.qiblaTab,
           tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="location.north.circle" tintColor={color} size={22} />
-            ) : (
-              <Feather name="navigation" size={21} color={color} />
-            ),
+            isIOS ? <SymbolView name="location.north.circle" tintColor={color} size={22} /> : <Feather name="navigation" size={21} color={color} />,
         }}
       />
     </Tabs>

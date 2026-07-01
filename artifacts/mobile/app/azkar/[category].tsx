@@ -1,9 +1,10 @@
 import { AZKAR_CATEGORIES, type AzkarItem } from "@/constants/azkar";
 import { useColors } from "@/hooks/useColors";
 import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -162,6 +163,13 @@ export default function AzkarDetailScreen() {
 
   const completedCount = items.filter((i) => i.completed).length;
   const allDone = completedCount === items.length;
+
+  // ── Daily tracking: save to AsyncStorage when all items done ─────────────────
+  useEffect(() => {
+    if (!allDone || !category) return;
+    const today = new Date().toISOString().split("T")[0];
+    AsyncStorage.setItem(`azkar_done_${today}_${category}`, "true");
+  }, [allDone, category]);
 
   const handleDecrement = (id: number) => {
     setItems((prev) =>
