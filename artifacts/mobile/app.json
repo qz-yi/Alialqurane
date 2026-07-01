@@ -68,7 +68,7 @@
           "icon": "./assets/icon.png",
           "color": "#0c3b2e",
           "defaultChannel": "default",
-          "sounds": []
+          "sounds": ["./assets/audio/athan.mp3"]
         }
       ],
       [

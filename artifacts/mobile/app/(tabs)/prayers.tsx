@@ -21,12 +21,37 @@ import {
 } from "adhan";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
+import { Audio } from "expo-av";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { CITIES, DEFAULT_CITY_INDEX } from "@/constants/cities";
+
+// ── Bundled athan audio (plays when a prayer notification fires while app is open) ──
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const ATHAN_ASSET = require("../../assets/audio/athan.mp3");
+
+let _athanSound: Audio.Sound | null = null;
+
+async function playAthanSound() {
+  try {
+    if (_athanSound) {
+      await _athanSound.stopAsync().catch(() => {});
+      await _athanSound.unloadAsync().catch(() => {});
+      _athanSound = null;
+    }
+    const { sound } = await Audio.Sound.createAsync(ATHAN_ASSET, { shouldPlay: true });
+    _athanSound = sound;
+    sound.setOnPlaybackStatusUpdate((s) => {
+      if (s.isLoaded && s.didJustFinish) {
+        sound.unloadAsync().catch(() => {});
+        if (_athanSound === sound) _athanSound = null;
+      }
+    });
+  } catch { /* silent fail */ }
+}
 
 // ── Notification setup (module-level, runs once) ────────────────────────────
 Notifications.setNotificationHandler({
@@ -239,7 +264,7 @@ async function schedulePrayerNotifs(
           content: {
             title: `حان وقت صلاة ${prayer.nameAr}`,
             body: "اللهُ أكبر، اللهُ أكبر، أشهد أن لا إله إلا الله...",
-            sound: true,
+            sound: Platform.OS === "web" ? true : "athan.mp3",
           },
           trigger: { date: t } as unknown as Notifications.NotificationTriggerInput,
         });
@@ -300,6 +325,18 @@ export default function PrayersScreen() {
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
+  }, []);
+
+  // ── Foreground athan: play bundled audio when notification fires while app is open ──
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+    const sub = Notifications.addNotificationReceivedListener((notification) => {
+      if (notification.request.identifier.startsWith("prayer_")) {
+        playAthanSound();
+      }
+    });
+    return () => sub.remove();
   }, []);
 
   // ── GPS location ─────────────────────────────────────────────────────────

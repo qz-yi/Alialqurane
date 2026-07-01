@@ -19,6 +19,13 @@ export interface AvatarCustom {
 
 export type AvatarData = AvatarPreset | AvatarCustom;
 
+export interface LastReadState {
+  surahId:   number;
+  ayahNum:   number;
+  surahName: string;
+  savedAt:   string;
+}
+
 interface AppContextType {
   isLoading: boolean;
   hasSeenSplash: boolean;
@@ -37,9 +44,14 @@ interface AppContextType {
   fontSize: number;
   increaseFontSize: () => void;
   decreaseFontSize: () => void;
+  // ── Resume reading ──────────────────────────────────────────────────────────
+  lastReadState: LastReadState | null;
+  saveLastReadState: (state: Omit<LastReadState, "savedAt">) => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextType | null>(null);
+
+const LAST_READ_KEY = "@last_read_state";
 
 function applyWebDarkClass(isDark: boolean) {
   if (Platform.OS === "web" && typeof document !== "undefined") {
@@ -57,11 +69,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [dailyStreak, setDailyStreak] = useState(0);
   const [lastReadDate, setLastReadDate] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(22);
+  const [lastReadState, setLastReadState] = useState<LastReadState | null>(null);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [seen, scheme, lang, name, av, streak, lastRead, fs] =
+        const [seen, scheme, lang, name, av, streak, lastRead, fs, lrs] =
           await Promise.all([
             AsyncStorage.getItem("hasSeenSplash"),
             AsyncStorage.getItem("colorScheme"),
@@ -71,6 +84,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             AsyncStorage.getItem("dailyStreak"),
             AsyncStorage.getItem("lastReadDate"),
             AsyncStorage.getItem("fontSize"),
+            AsyncStorage.getItem(LAST_READ_KEY),
           ]);
 
         if (seen === "true") _setHasSeenSplash(true);
@@ -82,15 +96,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (lang === "ar" || lang === "en") _setLanguage(lang);
         if (name) _setUserName(name);
         if (av) {
-          try {
-            _setAvatar(JSON.parse(av));
-          } catch (_e) {}
+          try { _setAvatar(JSON.parse(av)); } catch {}
         }
         if (streak) setDailyStreak(parseInt(streak, 10));
         if (lastRead) setLastReadDate(lastRead);
         if (fs) setFontSize(parseInt(fs, 10));
-      } catch (_e) {
-      } finally {
+        if (lrs) {
+          try { setLastReadState(JSON.parse(lrs)); } catch {}
+        }
+      } catch {} finally {
         setIsLoading(false);
       }
     };
@@ -127,9 +141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const recordRead = async () => {
     const today = new Date().toISOString().split("T")[0];
     if (lastReadDate === today) return;
-    const yesterday = new Date(Date.now() - 86400000)
-      .toISOString()
-      .split("T")[0];
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
     const newStreak = lastReadDate === yesterday ? dailyStreak + 1 : 1;
     setDailyStreak(newStreak);
     setLastReadDate(today);
@@ -137,6 +149,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.setItem("dailyStreak", newStreak.toString()),
       AsyncStorage.setItem("lastReadDate", today),
     ]);
+  };
+
+  const saveLastReadState = async (state: Omit<LastReadState, "savedAt">) => {
+    const full: LastReadState = { ...state, savedAt: new Date().toISOString() };
+    setLastReadState(full);
+    await AsyncStorage.setItem(LAST_READ_KEY, JSON.stringify(full));
   };
 
   const increaseFontSize = () => {
@@ -171,6 +189,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         fontSize,
         increaseFontSize,
         decreaseFontSize,
+        lastReadState,
+        saveLastReadState,
       }}
     >
       {children}
