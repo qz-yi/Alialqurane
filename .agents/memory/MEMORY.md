@@ -1,1 +1,2 @@
 - [Expo mobile app — dark mode & audio](expo-mobile-lessons.md) — key pitfalls for this project's RN/Expo setup
+- [Audio CDN patterns](audio-cdn-patterns.md) — multi-CDN reciter system, word-by-word URLs, and athan audio approach

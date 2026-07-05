@@ -297,13 +297,11 @@ export default function SurahScreen() {
   // ── Word-level playback ──────────────────────────────────────────────────────
   const playWord = useCallback(async (ayahNum: number, wordIdx: number) => {
     if (_globalBusy) return;
-    const reciter = RECITERS[reciterIndexRef.current];
-    // Word-level audio only available for islamic.network reciters
-    const code = reciter.cdn.type === "islamic" ? (WORD_RECITER_CODE[reciter.id] ?? "Alafasy") : "Alafasy";
     _globalBusy = true;
     setIsAudioLoading(true);
     await killSharedSound();
-    const url = `https://audio.qurancdn.com/wbw/${surahId}_${ayahNum}_${wordIdx}_${code}.mp3`;
+    // Primary: quran.com v2 word-by-word endpoint (reciter 7 = Husary/clear spelling)
+    const url = `https://audio.quran.com/v2/reciters/7/words/arabic/${surahId}_${ayahNum}_${wordIdx}.mp3`;
     try {
       const { sound } = await Audio.Sound.createAsync({ uri: url }, { shouldPlay: true });
       if (_sharedSound === null) {
