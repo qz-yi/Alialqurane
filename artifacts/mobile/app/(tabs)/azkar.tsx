@@ -168,22 +168,26 @@ export default function AzkarScreen() {
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
-  // ── Daily completion tracking ─────────────────────────────────────────────
+  // ── Daily completion + day-counter tracking ───────────────────────────────
   const [completedToday, setCompletedToday] = useState<Set<string>>(new Set());
+  const [dayCounters,    setDayCounters]    = useState<Record<string, number>>({});
 
   useFocusEffect(
     useCallback(() => {
       const today = new Date().toISOString().split("T")[0];
       Promise.all(
-        AZKAR_CATEGORIES.map((cat) =>
-          AsyncStorage.getItem(`azkar_done_${today}_${cat.id}`).then((v) => ({
-            id: cat.id,
-            done: v === "true",
-          }))
-        )
+        AZKAR_CATEGORIES.map(async (cat) => {
+          const [done, countRaw] = await Promise.all([
+            AsyncStorage.getItem(`azkar_done_${today}_${cat.id}`),
+            AsyncStorage.getItem(`@azkar_day_counter_${cat.id}`),
+          ]);
+          return { id: cat.id, done: done === "true", count: countRaw ? parseInt(countRaw, 10) : 0 };
+        })
       ).then((results) => {
-        const doneSet = new Set(results.filter((r) => r.done).map((r) => r.id));
-        setCompletedToday(doneSet);
+        setCompletedToday(new Set(results.filter((r) => r.done).map((r) => r.id)));
+        const counters: Record<string, number> = {};
+        results.forEach((r) => { counters[r.id] = r.count; });
+        setDayCounters(counters);
       });
     }, [])
   );
@@ -237,11 +241,12 @@ export default function AzkarScreen() {
                   <View style={[styles.iconWrapLg, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
                     <Feather name={cat.icon as any} size={32} color="#FFFFFF" />
                   </View>
-                  <View style={styles.featuredStars}>
-                    {[0,1,2].map((i) => (
-                      <Feather key={i} name="star" size={8} color="rgba(255,255,255,0.5)" />
-                    ))}
-                  </View>
+                  {(dayCounters[cat.id] ?? 0) > 0 && (
+                    <View style={[styles.dayCountWrap, { backgroundColor: "rgba(255,255,255,0.25)" }]}>
+                      <Feather name="award" size={10} color="#fff" />
+                      <Text style={styles.dayCountText}>يوم {dayCounters[cat.id]}</Text>
+                    </View>
+                  )}
                 </View>
                 <View style={styles.featuredText}>
                   <Text style={styles.featuredTitle}>{cat.title}</Text>
@@ -303,6 +308,12 @@ export default function AzkarScreen() {
                 <Text style={styles.cardSubtitle} numberOfLines={2}>
                   {cat.subtitle}
                 </Text>
+                {(dayCounters[cat.id] ?? 0) > 0 && (
+                  <View style={[styles.cardDayRow, { backgroundColor: "rgba(255,255,255,0.22)" }]}>
+                    <Feather name="award" size={12} color="#fff" />
+                    <Text style={styles.cardDayText}>يوم {dayCounters[cat.id]}</Text>
+                  </View>
+                )}
               </LinearGradient>
             </Pressable>
           ))}
@@ -604,6 +615,34 @@ const styles = StyleSheet.create({
   countText: {
     fontSize: 13,
     fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  dayCountWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  dayCountText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#FFFFFF",
+  },
+  cardDayRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+    alignSelf: "flex-end",
+    marginTop: 2,
+  },
+  cardDayText: {
+    fontSize: 12,
+    fontWeight: "800",
     color: "#FFFFFF",
   },
   cardTitle: {

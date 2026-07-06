@@ -47,6 +47,7 @@ function getSurahLocal(id: number): SurahData {
 // ═══════════════════════════════════════════════════════════════════════════════
 // AUDIO SINGLETON — module-level, one instance across the entire app lifetime
 // ═══════════════════════════════════════════════════════════════════════════════
+// ── Verse audio singleton ────────────────────────────────────────────────────
 let _sharedSound: Audio.Sound | null = null;
 let _globalBusy = false;
 
@@ -56,6 +57,20 @@ async function killSharedSound(): Promise<void> {
   if (!s) return;
   try { await s.stopAsync(); } catch {}
   try { await s.unloadAsync(); } catch {}
+}
+
+// ── Word audio singleton (100% isolated from verse audio) ────────────────────
+// playSingleWordAudio() uses ONLY these two module-level vars.
+// It NEVER touches _sharedSound or _globalBusy.
+let _wordSound: Audio.Sound | null = null;
+let _wordBusy = false;
+
+async function killWordSound(): Promise<void> {
+  const w = _wordSound;
+  _wordSound = null;
+  if (!w) return;
+  try { await w.stopAsync(); } catch {}
+  try { await w.unloadAsync(); } catch {}
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -224,6 +239,7 @@ export default function SurahScreen() {
   const [isAudioLoading,     setIsAudioLoading]     = useState(false);
   const [reciterIndex,       setReciterIndex]       = useState(0);
   const [currentPlayingWord, setCurrentPlayingWord] = useState<number | null>(null);
+  const [playingWordAyah,    setPlayingWordAyah]    = useState<number | null>(null);
 
   const currentAyahRef    = useRef<number | null>(null);
   const reciterIndexRef   = useRef(0);
@@ -238,13 +254,15 @@ export default function SurahScreen() {
   useEffect(() => {
     Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
     return () => {
-      const dying = _sharedSound;
+      const dying     = _sharedSound;
+      const dyingWord = _wordSound;
       _sharedSound = null;
       _globalBusy  = false;
-      if (dying) {
-        dying.stopAsync().catch(() => {}).finally(() => dying.unloadAsync().catch(() => {}));
-      }
-      currentAyahRef.current  = null;
+      _wordSound   = null;
+      _wordBusy    = false;
+      if (dying)     dying.stopAsync().catch(() => {}).finally(() => dying.unloadAsync().catch(() => {}));
+      if (dyingWord) dyingWord.stopAsync().catch(() => {}).finally(() => dyingWord.unloadAsync().catch(() => {}));
+      currentAyahRef.current    = null;
       statusCallbackRef.current = null;
     };
   }, []);
@@ -294,39 +312,39 @@ export default function SurahScreen() {
     }
   }, [surahId, onPlaybackStatusUpdate]);
 
-  // ── Word-level playback ──────────────────────────────────────────────────────
-  const playWord = useCallback(async (ayahNum: number, wordIdx: number) => {
-    if (_globalBusy) return;
-    _globalBusy = true;
-    setIsAudioLoading(true);
-    await killSharedSound();
-    // Primary: quran.com v2 word-by-word endpoint (reciter 7 = Husary/clear spelling)
-    const url = `https://audio.quran.com/v2/reciters/7/words/arabic/${surahId}_${ayahNum}_${wordIdx}.mp3`;
+  // ── Word-level playback — FULLY ISOLATED from verse audio ───────────────────
+  // Uses _wordSound / _wordBusy exclusively. Never touches _sharedSound or _globalBusy.
+  // wordKey format: "{surahId}_{ayahNum}_{wordIdx}"  (e.g. "2_5_3")
+  const playSingleWordAudio = useCallback(async (wordKey: string) => {
+    if (_wordBusy) return;
+    _wordBusy = true;
+
+    const parts   = wordKey.split("_");
+    const ayahNum = parts.length >= 2 ? parseInt(parts[1], 10) : null;
+    const wordIdx = parts.length >= 3 ? parseInt(parts[2], 10) : null;
+
+    setPlayingWordAyah(ayahNum);
+    setCurrentPlayingWord(wordIdx);
+    await killWordSound();
+
+    const url = `https://audio.quran.com/v2/reciters/7/words/arabic/${wordKey}.mp3`;
     try {
       const { sound } = await Audio.Sound.createAsync({ uri: url }, { shouldPlay: true });
-      if (_sharedSound === null) {
-        _sharedSound = sound;
-        setCurrentAyah(ayahNum);
-        setCurrentPlayingWord(wordIdx);
-        setIsPlaying(true);
-        sound.setOnPlaybackStatusUpdate((s) => {
-          if (s.isLoaded && s.didJustFinish) {
-            setIsPlaying(false);
-            setCurrentPlayingWord(null);
-            if (_sharedSound === sound) _sharedSound = null;
-          }
-        });
-      } else {
-        sound.stopAsync().catch(() => {}).finally(() => sound.unloadAsync().catch(() => {}));
-      }
+      _wordSound = sound;
+      sound.setOnPlaybackStatusUpdate((s) => {
+        if (s.isLoaded && s.didJustFinish) {
+          if (_wordSound === sound) _wordSound = null;
+          setCurrentPlayingWord(null);
+          setPlayingWordAyah(null);
+        }
+      });
     } catch {
-      setIsPlaying(false);
       setCurrentPlayingWord(null);
+      setPlayingWordAyah(null);
     } finally {
-      setIsAudioLoading(false);
-      _globalBusy = false;
+      _wordBusy = false;
     }
-  }, [surahId]);
+  }, []);
 
   // Playback status → auto-advance to next ayah
   useEffect(() => {
@@ -608,11 +626,11 @@ export default function SurahScreen() {
                   <View style={styles.wordChipRow}>
                     {words.map((word, i) => {
                       const wordIdx      = i + 1;
-                      const isActiveWord = isActive && currentPlayingWord === wordIdx;
+                      const isActiveWord = playingWordAyah === ayah.numberInSurah && currentPlayingWord === wordIdx;
                       return (
                         <Pressable
                           key={i}
-                          onPress={() => { saveBookmark(ayah.numberInSurah); playWord(ayah.numberInSurah, wordIdx); }}
+                          onPress={() => { saveBookmark(ayah.numberInSurah); playSingleWordAudio(`${surahId}_${ayah.numberInSurah}_${wordIdx}`); }}
                           style={({ pressed }) => [
                             styles.wordChip,
                             {

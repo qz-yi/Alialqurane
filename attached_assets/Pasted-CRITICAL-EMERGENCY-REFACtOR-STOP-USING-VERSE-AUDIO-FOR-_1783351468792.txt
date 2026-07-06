@@ -1,0 +1,25 @@
+CRITICAL EMERGENCY REFACtOR - STOP USING VERSE AUDIO FOR WORDS!
+
+You are failing to fix the core audio requirements. Tapping a single word still plays the entire verse, which completely ruins the educational value. You must strictly separate full-verse audio from word-by-word audio. Implement the following code modifications immediately:
+
+1. [FIX: Word-by-Word Audio in Quran Screen]:
+   - Completely detach the verse-level play function from individual word buttons in "كلمة" mode.
+   - Create a brand new, isolated function called `playSingleWordAudio(wordKey)`.
+   - The audio source MUST fetch directly from the official Quran.com word audio repository using the word_key identifier. 
+   - Base URL configuration format: `https://audio.quran.com/v2/reciters/7/words/arabic/${wordKey}.mp3`
+   - Make sure that when this file plays, no other verse audio triggers.
+
+2. [FIX: Tajweed Learning Screen - Al-Husary Word Audio Only]:
+   - In "تعلم القرآن", when clicking the audio button next to examples like "مَنْ أَرَادَ" or "عَلِيمٌ حَكِيمٌ", you are forbidden from playing a full ayah.
+   - Hardcode the specific standalone audio snippet URLs for these exact Tajweed words (utilizing Sheikh Al-Husary's word-by-word or short phrase library streams). The user must hear ONLY the targeted rule pronunciation immediately, then the sound must stop.
+
+3. [NEW FEATURE: Independent Day Counter for Azkar & Duas]:
+   - Look at the Grid in "1000079147_2.jpg". Inside each separate Azkar/Dua category page, you must implement an independent tracking system using AsyncStorage.
+   - This is NOT a total app-open counter. It is a specific "Completion Streak Counter" (عداد أيام مخصص لكل ذكر).
+   - Logic: 
+     * When the user finishes reading all items in a specific sub-category (e.g., Duas of Sunday), display a button "إتمام القراءة".
+     * Tapping this button must save the current timestamp and increment that specific category's day count by 1 (e.g., Day 1 -> Day 2).
+     * Store this data under unique localized keys like `@azkar_day_counter_${categoryId}`.
+     * Display the current day milestone prominently inside each category card on the main grid.
+
+Do not reuse old functions. Rewrite the audio components and update the AsyncStorage persistence layers now.
