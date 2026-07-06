@@ -11,11 +11,13 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -110,10 +112,11 @@ export const RECITERS: Reciter[] = [
     cdn: { type: "islamic" },
   },
   {
-    id: "ar.abdulbasitmurattal",
+    // Moved from islamic.network (returns 403) to everyayah CDN
+    id: "abdul-basit-murattal",
     nameAr: "عبد الباسط عبد الصمد",
     name: "Abdul Basit Abdul Samad",
-    cdn: { type: "islamic" },
+    cdn: { type: "everyayah", path: "Abdul_Basit_Murattal_192kbps" },
   },
   {
     id: "ahmed-neana",
@@ -121,12 +124,7 @@ export const RECITERS: Reciter[] = [
     name: "Ahmad Al-Nainaa",
     cdn: { type: "everyayah", path: "Ahmed_Neana_128kbps" },
   },
-  {
-    id: "maytham-altammar",
-    nameAr: "ميثم التمار",
-    name: "Maytham Al-Tamar",
-    cdn: { type: "everyayah", path: "Maytham_Al_Tammar_128kbps" },
-  },
+  // Maytham Al-Tamar removed — no verified endpoint found on everyayah.com
 ];
 
 function getAudioUri(reciter: Reciter, globalAyahNum: number): string {
@@ -240,6 +238,7 @@ export default function SurahScreen() {
   const [reciterIndex,       setReciterIndex]       = useState(0);
   const [currentPlayingWord, setCurrentPlayingWord] = useState<number | null>(null);
   const [playingWordAyah,    setPlayingWordAyah]    = useState<number | null>(null);
+  const [showReciterModal,   setShowReciterModal]   = useState(false);
 
   const currentAyahRef    = useRef<number | null>(null);
   const reciterIndexRef   = useRef(0);
@@ -327,9 +326,25 @@ export default function SurahScreen() {
     setCurrentPlayingWord(wordIdx);
     await killWordSound();
 
-    const url = `https://audio.quran.com/v2/reciters/7/words/arabic/${wordKey}.mp3`;
+    // Primary: audio.quran.com word-by-word (reciter 7 = clear pronunciation)
+    // Fallback: cdn.islamic.network Husary ayah-level audio (correct ayah, not full surah)
+    const primaryUrl   = `https://audio.quran.com/v2/reciters/7/words/arabic/${wordKey}.mp3`;
+    const globalAyahNum = getGlobalAyahNumber(surahId, ayahNum ?? 1);
+    const fallbackUrl  = `https://cdn.islamic.network/quran/audio/128/ar.husary/${globalAyahNum}.mp3`;
+
+    const tryLoadSound = async (uri: string) => {
+      const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: true });
+      return sound;
+    };
+
     try {
-      const { sound } = await Audio.Sound.createAsync({ uri: url }, { shouldPlay: true });
+      let sound: Audio.Sound;
+      try {
+        sound = await tryLoadSound(primaryUrl);
+      } catch {
+        // Primary CDN failed — fall back to full-ayah Husary audio
+        sound = await tryLoadSound(fallbackUrl);
+      }
       _wordSound = sound;
       sound.setOnPlaybackStatusUpdate((s) => {
         if (s.isLoaded && s.didJustFinish) {
@@ -344,7 +359,7 @@ export default function SurahScreen() {
     } finally {
       _wordBusy = false;
     }
-  }, []);
+  }, [surahId]);
 
   // Playback status → auto-advance to next ayah
   useEffect(() => {
@@ -411,10 +426,14 @@ export default function SurahScreen() {
     setIsPlaying(false);
   }, [stopSound]);
 
-  const handleCycleReciter = useCallback(async () => {
-    const next = (reciterIndexRef.current + 1) % RECITERS.length;
-    reciterIndexRef.current = next;
-    setReciterIndex(next);
+  const handleOpenReciterPicker = useCallback(() => {
+    setShowReciterModal(true);
+  }, []);
+
+  const handleSelectReciter = useCallback(async (index: number) => {
+    reciterIndexRef.current = index;
+    setReciterIndex(index);
+    setShowReciterModal(false);
     if (currentAyah !== null) await playAyah(currentAyah);
   }, [currentAyah, playAyah]);
 
@@ -470,12 +489,12 @@ export default function SurahScreen() {
           </Text>
         </Pressable>
 
-        <Pressable onPress={handleCycleReciter} style={[styles.reciterChip, { borderColor: colors.border }]}>
+        <Pressable onPress={handleOpenReciterPicker} style={[styles.reciterChip, { borderColor: colors.border }]}>
           <Feather name="headphones" size={11} color={colors.primary} />
           <Text style={[styles.reciterChipText, { color: colors.foreground }]} numberOfLines={1}>
             {currentReciter.nameAr}
           </Text>
-          <Feather name="refresh-cw" size={10} color={colors.mutedForeground} />
+          <Feather name="chevron-down" size={12} color={colors.mutedForeground} />
         </Pressable>
 
         <Pressable
@@ -669,10 +688,69 @@ export default function SurahScreen() {
           onPrev={handlePrev}
           onNext={handleNext}
           onClose={handleClose}
-          onCycleReciter={handleCycleReciter}
+          onCycleReciter={handleOpenReciterPicker}
           bottomOffset={insets.bottom}
         />
       )}
+
+      {/* ── Reciter picker modal ── */}
+      <Modal
+        visible={showReciterModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowReciterModal(false)}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setShowReciterModal(false)}
+        >
+          <Pressable style={[styles.modalSheet, { backgroundColor: colors.card }]} onPress={() => {}}>
+            {/* Header */}
+            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>اختر القارئ</Text>
+              <TouchableOpacity onPress={() => setShowReciterModal(false)} style={styles.modalClose}>
+                <Feather name="x" size={18} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Reciter list */}
+            {RECITERS.map((r, i) => {
+              const isSelected = i === reciterIndex;
+              return (
+                <TouchableOpacity
+                  key={r.id}
+                  onPress={() => handleSelectReciter(i)}
+                  style={[
+                    styles.reciterOption,
+                    {
+                      backgroundColor: isSelected ? colors.primary + "12" : "transparent",
+                      borderBottomColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.reciterOptionLeft}>
+                    <View style={[styles.reciterRadio, {
+                      borderColor: isSelected ? colors.primary : colors.mutedForeground,
+                      backgroundColor: isSelected ? colors.primary : "transparent",
+                    }]}>
+                      {isSelected && <View style={styles.reciterRadioDot} />}
+                    </View>
+                    <View>
+                      <Text style={[styles.reciterOptionAr, { color: isSelected ? colors.primary : colors.foreground }]}>
+                        {r.nameAr}
+                      </Text>
+                      <Text style={[styles.reciterOptionEn, { color: colors.mutedForeground }]}>
+                        {r.name}
+                      </Text>
+                    </View>
+                  </View>
+                  {isSelected && <Feather name="check" size={16} color={colors.primary} />}
+                </TouchableOpacity>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -710,6 +788,18 @@ const styles = StyleSheet.create({
   playingBarText:    { fontSize: 13, fontWeight: "600" },
   reciterStrip:      { alignItems: "center", paddingVertical: 14 },
   reciterStripText:  { fontSize: 12, fontWeight: "500" },
+  // ── Reciter modal ──
+  modalOverlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
+  modalSheet:         { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, shadowColor: "#000", shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 20 },
+  modalHeader:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
+  modalTitle:         { fontSize: 17, fontWeight: "700" },
+  modalClose:         { padding: 4 },
+  reciterOption:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  reciterOptionLeft:  { flexDirection: "row", alignItems: "center", gap: 14 },
+  reciterRadio:       { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  reciterRadioDot:    { width: 8, height: 8, borderRadius: 4, backgroundColor: "#fff" },
+  reciterOptionAr:    { fontSize: 16, fontWeight: "700", textAlign: "right" },
+  reciterOptionEn:    { fontSize: 12, fontWeight: "400", marginTop: 1 },
   wordModeContainer: { gap: 8 },
   wordBismillah:     { padding: 16, borderRadius: 12, borderWidth: 1, alignItems: "center", marginBottom: 4 },
   wordAyahBlock:     { borderRadius: 12, borderWidth: 1, padding: 12, gap: 10 },

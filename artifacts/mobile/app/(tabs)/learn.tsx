@@ -29,6 +29,16 @@ async function stopLearnAudio(): Promise<void> {
   try { await s.unloadAsync(); } catch {}
 }
 
+// Global ayah offset table — first ayah number of each surah (1-indexed)
+const SURAH_OFFSETS = [
+  0,1,8,294,494,670,790,955,1162,1237,1365,1474,1597,1708,1751,1803,1902,2030,2141,2251,2349,2484,2562,2680,2744,2821,2898,3125,3218,3306,3375,3409,3439,3512,3566,3611,3694,3876,3964,4039,4124,4178,4231,4320,4379,4416,4451,4489,4518,4537,4582,4642,4691,4753,4808,4886,4982,5011,5033,5057,5070,5084,5095,5106,5124,5136,5148,5178,5230,5282,5326,5354,5382,5402,5458,5498,5529,5579,5619,5665,5707,5736,5755,5791,5816,5838,5855,5874,5900,5930,5950,5965,5986,5997,6005,6013,6032,6037,6045,6053,6064,6075,6083,6086,6095,6100,6104,6111,6114,6120,6123,6128,6132,6137,6143,
+];
+
+function getGlobalAyah(surahId: number, ayahInSurah: number): number {
+  const offset = SURAH_OFFSETS[surahId] ?? 0;
+  return offset + ayahInSurah;
+}
+
 async function playSingleExampleWord(
   surahId: number,
   ayahInSurah: number,
@@ -38,10 +48,26 @@ async function playSingleExampleWord(
   if (_learnBusy) return;
   _learnBusy = true;
   await stopLearnAudio();
-  // Word-by-word Husary endpoint — plays only that specific word, never the full ayah
-  const url = `https://audio.qurancdn.com/wbw/${surahId}_${ayahInSurah}_${wordIdx}_Husary.mp3`;
+
+  // Primary: word-by-word Husary on qurancdn (only that specific word)
+  // Fallback: full-ayah Husary on cdn.islamic.network (ayah-level, still Husary)
+  const primaryUrl  = `https://audio.qurancdn.com/wbw/${surahId}_${ayahInSurah}_${wordIdx}_Husary.mp3`;
+  const globalAyah  = getGlobalAyah(surahId, ayahInSurah);
+  const fallbackUrl = `https://cdn.islamic.network/quran/audio/128/ar.husary/${globalAyah}.mp3`;
+
+  const tryLoad = async (uri: string) => {
+    const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: true });
+    return sound;
+  };
+
   try {
-    const { sound } = await Audio.Sound.createAsync({ uri: url }, { shouldPlay: true });
+    let sound: Audio.Sound;
+    try {
+      sound = await tryLoad(primaryUrl);
+    } catch {
+      // qurancdn word endpoint unavailable — fall back to full ayah
+      sound = await tryLoad(fallbackUrl);
+    }
     _learnSound = sound;
     sound.setOnPlaybackStatusUpdate((s) => {
       if (s.isLoaded && s.didJustFinish) {

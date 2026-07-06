@@ -80,7 +80,7 @@ export default function AudioPlayer({
           <Text style={[styles.reciterName, { color: colors.primary }]} numberOfLines={1}>
             {reciter.nameAr}
           </Text>
-          <Feather name="chevron-right" size={11} color={colors.primary} />
+          <Feather name="chevron-down" size={11} color={colors.primary} />
         </Pressable>
       </View>
 
