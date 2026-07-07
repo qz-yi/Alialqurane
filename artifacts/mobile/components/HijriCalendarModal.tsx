@@ -26,6 +26,25 @@ const DAY_HEADERS = ["أحد", "إثن", "ثلاث", "أرب", "خمس", "جمع
 // Friday index = 5 (highlighted as holy day)
 const FRIDAY_COL = 5;
 
+// ── Fasting day definitions ───────────────────────────────────────────────────
+// Key: "month:day" (Hijri), Value: { name, color }
+const FIXED_FASTING_DAYS: Record<string, { name: string; color: string }> = {
+  "1:9":   { name: "تاسوعاء",         color: "#7C3AED" },
+  "1:10":  { name: "عاشوراء",          color: "#7C3AED" },
+  "12:9":  { name: "يوم عرفة",        color: "#D97706" },
+  "12:18": { name: "عيد الغدير",      color: "#059669" },
+  "11:25": { name: "دحو الأرض",       color: "#0284C7" },
+};
+// White Days: 13, 14, 15 of every month
+const WHITE_DAYS = new Set([13, 14, 15]);
+
+function getFastingInfo(month: number, day: number): { name: string; color: string } | null {
+  const fixed = FIXED_FASTING_DAYS[`${month}:${day}`];
+  if (fixed) return fixed;
+  if (WHITE_DAYS.has(day)) return { name: "الأيام البيض", color: "#F59E0B" };
+  return null;
+}
+
 interface Props {
   visible: boolean;
   onClose: () => void;
@@ -58,11 +77,9 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
   const daysInMonth = hijriMonthDays(viewYear, viewMonth);
   const firstDow = jdnWeekday(hijriToJdn(viewYear, viewMonth, 1)); // 0=Sun
 
-  // Build cells array: nulls for padding + day numbers
   const cells: (number | null)[] = [];
   for (let i = 0; i < firstDow; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-  // Pad to full rows
   while (cells.length % 7 !== 0) cells.push(null);
 
   const rows: (number | null)[][] = [];
@@ -70,8 +87,16 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
     rows.push(cells.slice(i, i + 7));
   }
 
-  const isViewingToday =
-    viewYear === today.year && viewMonth === today.month;
+  const isViewingToday = viewYear === today.year && viewMonth === today.month;
+
+  // Collect fasting days in the viewed month for the legend
+  const fastingInMonth: Array<{ day: number; name: string; color: string }> = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const info = getFastingInfo(viewMonth, d);
+    if (info && !fastingInMonth.find((f) => f.name === info.name)) {
+      fastingInMonth.push({ day: d, name: info.name, color: info.color });
+    }
+  }
 
   return (
     <Modal
@@ -123,10 +148,7 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
 
             {/* Today pill */}
             {!isViewingToday && (
-              <Pressable
-                onPress={goToday}
-                style={styles.todayPill}
-              >
+              <Pressable onPress={goToday} style={styles.todayPill}>
                 <Feather name="calendar" size={12} color="#fff" />
                 <Text style={styles.todayPillText}>اليوم</Text>
               </Pressable>
@@ -141,8 +163,7 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
                 style={[
                   styles.weekHeader,
                   {
-                    color:
-                      i === FRIDAY_COL ? "#065F46" : colors.mutedForeground,
+                    color: i === FRIDAY_COL ? "#065F46" : colors.mutedForeground,
                     fontWeight: i === FRIDAY_COL ? "800" : "600",
                   },
                 ]}
@@ -160,9 +181,9 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
             {rows.map((row, ri) => (
               <View key={ri} style={styles.gridRow}>
                 {row.map((day, ci) => {
-                  const isToday =
-                    isViewingToday && day === today.day;
-                  const isFriday = ci === FRIDAY_COL && day !== null;
+                  const isToday   = isViewingToday && day === today.day;
+                  const isFriday  = ci === FRIDAY_COL && day !== null;
+                  const fasting   = day !== null ? getFastingInfo(viewMonth, day) : null;
 
                   return (
                     <View key={ci} style={styles.dayCell}>
@@ -181,17 +202,22 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
                             style={[
                               styles.dayInner,
                               isFriday && { backgroundColor: "#ECFDF5" },
+                              fasting && !isFriday && { backgroundColor: fasting.color + "18" },
                             ]}
                           >
                             <Text
                               style={[
                                 styles.dayText,
-                                { color: isFriday ? "#065F46" : colors.foreground },
-                                isFriday && { fontWeight: "700" },
+                                { color: fasting ? fasting.color : isFriday ? "#065F46" : colors.foreground },
+                                (isFriday || fasting) && { fontWeight: "700" },
                               ]}
                             >
                               {toArabicDigits(day)}
                             </Text>
+                            {/* Fasting indicator dot */}
+                            {fasting && (
+                              <View style={[styles.fastingDot, { backgroundColor: fasting.color }]} />
+                            )}
                           </View>
                         )
                       ) : (
@@ -202,6 +228,26 @@ export default function HijriCalendarModal({ visible, onClose, today }: Props) {
                 })}
               </View>
             ))}
+
+            {/* Fasting days legend for this month */}
+            {fastingInMonth.length > 0 && (
+              <View style={[styles.legendBox, { borderTopColor: colors.border }]}>
+                <Text style={[styles.legendTitle, { color: colors.foreground }]}>
+                  أيام الصيام هذا الشهر
+                </Text>
+                {fastingInMonth.map((f) => (
+                  <View key={f.name} style={styles.legendRow}>
+                    <View style={[styles.legendDot, { backgroundColor: f.color }]} />
+                    <Text style={[styles.legendText, { color: colors.foreground }]}>
+                      {f.name}
+                    </Text>
+                  </View>
+                ))}
+                <Text style={[styles.legendNote, { color: colors.mutedForeground }]}>
+                  ● الأيام البيض: ١٣ · ١٤ · ١٥ من كل شهر
+                </Text>
+              </View>
+            )}
 
             {/* Today's full date */}
             <View style={[styles.todayFooter, { borderTopColor: colors.border }]}>
@@ -233,7 +279,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     overflow: "hidden",
-    maxHeight: "85%",
+    maxHeight: "90%",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.15,
@@ -290,7 +336,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   todayPillText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-
   weekRow: {
     flexDirection: "row",
     borderBottomWidth: 1,
@@ -301,7 +346,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 11,
   },
-
   gridContainer: { paddingHorizontal: 8, paddingTop: 8 },
   gridRow: { flexDirection: "row" },
   dayCell: {
@@ -318,6 +362,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   dayText: { fontSize: 15, textAlign: "center" },
+  fastingDot: {
+    position: "absolute",
+    bottom: 3,
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
   todayCircle: {
     width: CELL_SIZE,
     height: CELL_SIZE,
@@ -336,6 +387,30 @@ const styles = StyleSheet.create({
     color: "#fff",
     textAlign: "center",
   },
+  // ── Legend ──
+  legendBox: {
+    marginTop: 12,
+    paddingTop: 14,
+    paddingHorizontal: 12,
+    borderTopWidth: 1,
+    gap: 8,
+  },
+  legendTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "right",
+    marginBottom: 2,
+  },
+  legendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+  },
+  legendDot:  { width: 10, height: 10, borderRadius: 5 },
+  legendText: { fontSize: 13, fontWeight: "500", textAlign: "right" },
+  legendNote: { fontSize: 11, textAlign: "right", marginTop: 4 },
+  // ── Footer ──
   todayFooter: {
     flexDirection: "row",
     alignItems: "center",

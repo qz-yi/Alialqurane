@@ -1,13 +1,14 @@
 import { AZKAR_CATEGORIES } from "@/constants/azkar";
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
+import { gregorianToHijri } from "@/utils/hijri";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -28,31 +29,46 @@ const TASBEEH_PHRASES = [
   "لا حول ولا قوة إلا بالله",
 ];
 
+// ── Fasting day detection ─────────────────────────────────────────────────────
+interface FastingDay { name: string; icon: string }
+
+function getTodayFasting(): FastingDay | null {
+  const h = gregorianToHijri(new Date());
+  const { month, day } = h;
+
+  // Fixed fasting days
+  if (month === 1  && day === 9)  return { name: "تاسوعاء",         icon: "🌙" };
+  if (month === 1  && day === 10) return { name: "عاشوراء",          icon: "🌙" };
+  if (month === 12 && day === 9)  return { name: "يوم عرفة",        icon: "🕋" };
+  if (month === 12 && day === 18) return { name: "عيد الغدير",      icon: "✨" };
+  if (month === 11 && day === 25) return { name: "دحو الأرض",       icon: "🌍" };
+  // White Days (13, 14, 15 every month)
+  if (day === 13 || day === 14 || day === 15) return { name: "الأيام البيض", icon: "🤍" };
+
+  return null;
+}
+
+// ── Compact TasbeehCard ───────────────────────────────────────────────────────
 function TasbeehCard() {
   const colors = useColors();
   const [count, setCount] = useState(0);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [showPhrases, setShowPhrases] = useState(false);
   const scaleAnim = useRef(new Animated.Value(1)).current;
-  const glowAnim = useRef(new Animated.Value(0)).current;
+  const glowAnim  = useRef(new Animated.Value(0)).current;
 
   const handleTap = async () => {
     if (Platform.OS !== "web") {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-
-    // Scale pulse — native driver (transform only)
     Animated.sequence([
-      Animated.timing(scaleAnim, { toValue: 0.93, duration: 70, useNativeDriver: true }),
-      Animated.timing(scaleAnim, { toValue: 1, duration: 120, useNativeDriver: true }),
+      Animated.timing(scaleAnim, { toValue: 0.92, duration: 60, useNativeDriver: true }),
+      Animated.timing(scaleAnim, { toValue: 1,    duration: 110, useNativeDriver: true }),
     ]).start();
-
-    // Flash glow — JS driver (opacity)
     Animated.sequence([
-      Animated.timing(glowAnim, { toValue: 1, duration: 80, useNativeDriver: false }),
-      Animated.timing(glowAnim, { toValue: 0, duration: 300, useNativeDriver: false }),
+      Animated.timing(glowAnim, { toValue: 1, duration: 70,  useNativeDriver: false }),
+      Animated.timing(glowAnim, { toValue: 0, duration: 280, useNativeDriver: false }),
     ]).start();
-
     setCount((c) => {
       const next = c + 1;
       if (next % 33 === 0 && Platform.OS !== "web") {
@@ -71,32 +87,21 @@ function TasbeehCard() {
 
   const ringBg = glowAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.28)"],
+    outputRange: ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.30)"],
   });
+
+  // How many complete rounds of 33
+  const rounds    = Math.floor(count / 33);
+  const remainder = count % 33;
 
   return (
     <View style={[styles.tasbeehCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {/* Header */}
-      <View style={styles.tasbeehHeader}>
-        <Text style={[styles.tasbeehTitle, { color: colors.foreground }]}>المسبحة الإلكترونية</Text>
-        <Pressable
-          onPress={handleReset}
-          style={({ pressed }) => [
-            styles.tasbeehResetBtn,
-            { backgroundColor: colors.secondary, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Feather name="refresh-ccw" size={14} color={colors.primary} />
-          <Text style={[styles.tasbeehResetText, { color: colors.primary }]}>صفر</Text>
-        </Pressable>
-      </View>
-
-      {/* Phrase Selector */}
+      {/* Phrase selector dropdown trigger */}
       <Pressable
         onPress={() => setShowPhrases((v) => !v)}
         style={[styles.phraseSelector, { backgroundColor: colors.secondary, borderColor: colors.border }]}
       >
-        <Feather name={showPhrases ? "chevron-up" : "chevron-down"} size={16} color={colors.primary} />
+        <Feather name={showPhrases ? "chevron-up" : "chevron-down"} size={15} color={colors.primary} />
         <Text style={[styles.phraseSelectorText, { color: colors.foreground }]}>
           {TASBEEH_PHRASES[phraseIndex]}
         </Text>
@@ -107,11 +112,7 @@ function TasbeehCard() {
           {TASBEEH_PHRASES.map((phrase, i) => (
             <Pressable
               key={i}
-              onPress={() => {
-                setPhraseIndex(i);
-                setShowPhrases(false);
-                setCount(0);
-              }}
+              onPress={() => { setPhraseIndex(i); setShowPhrases(false); setCount(0); }}
               style={({ pressed }) => [
                 styles.phraseOption,
                 {
@@ -129,34 +130,65 @@ function TasbeehCard() {
               ]}>
                 {phrase}
               </Text>
-              {i === phraseIndex && (
-                <Feather name="check" size={14} color={colors.primary} />
-              )}
+              {i === phraseIndex && <Feather name="check" size={13} color={colors.primary} />}
             </Pressable>
           ))}
         </View>
       )}
 
-      {/* Counter Circle */}
-      <Pressable onPress={handleTap} style={styles.tasbeehCircleWrapper}>
-        <Animated.View style={[styles.tasbeehCircleOuter, { backgroundColor: colors.primary + "18", transform: [{ scale: scaleAnim }] }]}>
-          <Animated.View style={[styles.tasbeehCircleGlow, { backgroundColor: ringBg }]}>
-            <LinearGradient
-              colors={[colors.gradientStart, colors.gradientEnd]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.tasbeehCircleInner}
-            >
-              <Text style={styles.tasbeehCountText}>{count}</Text>
-              <Text style={styles.tasbeehPhraseSmall}>{TASBEEH_PHRASES[phraseIndex]}</Text>
-            </LinearGradient>
+      {/* ── Compact counter row ── */}
+      <View style={styles.tasbeehMain}>
+        {/* Compact circular button */}
+        <Pressable onPress={handleTap} style={styles.tasbeehBtnWrap}>
+          <Animated.View style={[styles.tasbeehOuter, { backgroundColor: colors.primary + "18", transform: [{ scale: scaleAnim }] }]}>
+            <Animated.View style={[styles.tasbeehGlow, { backgroundColor: ringBg }]}>
+              <LinearGradient
+                colors={[colors.gradientStart, colors.gradientEnd]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.tasbeehInner}
+              >
+                <Text style={styles.tasbeehCount}>{count}</Text>
+              </LinearGradient>
+            </Animated.View>
           </Animated.View>
-        </Animated.View>
-      </Pressable>
+        </Pressable>
 
-      <Text style={[styles.tasbeehHint, { color: colors.mutedForeground }]}>
-        اضغط في أي مكان على الدائرة للتسبيح
-      </Text>
+        {/* Right: info + controls */}
+        <View style={styles.tasbeehSide}>
+          <Text style={[styles.tasbeehPhrase, { color: colors.primary }]}>
+            {TASBEEH_PHRASES[phraseIndex]}
+          </Text>
+
+          {/* Sub-row: rounds + reset */}
+          <View style={styles.tasbeehSubRow}>
+            <View style={[styles.roundsPill, { backgroundColor: colors.secondary }]}>
+              <Feather name="rotate-cw" size={11} color={colors.mutedForeground} />
+              <Text style={[styles.roundsText, { color: colors.mutedForeground }]}>
+                {rounds > 0 ? `×${rounds}` : "٣٣"}
+              </Text>
+            </View>
+            <View style={[styles.remainderPill, { backgroundColor: colors.primary + "15" }]}>
+              <Text style={[styles.remainderText, { color: colors.primary }]}>
+                {remainder}/33
+              </Text>
+            </View>
+            <Pressable
+              onPress={handleReset}
+              style={({ pressed }) => [
+                styles.resetBtn,
+                { backgroundColor: colors.secondary, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Feather name="refresh-ccw" size={13} color={colors.primary} />
+              <Text style={[styles.resetText, { color: colors.primary }]}>صفر</Text>
+            </Pressable>
+          </View>
+          <Text style={[styles.tapHint, { color: colors.mutedForeground }]}>
+            اضغط على الدائرة للتسبيح
+          </Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -167,6 +199,9 @@ export default function AzkarScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+
+  // Today's fasting status (computed once, stable)
+  const todayFasting = useMemo(() => getTodayFasting(), []);
 
   // ── Daily completion + day-counter tracking ───────────────────────────────
   const [completedToday, setCompletedToday] = useState<Set<string>>(new Set());
@@ -208,6 +243,16 @@ export default function AzkarScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
       >
+        {/* ── Fasting day contextual banner (shown only when applicable) ── */}
+        {todayFasting && (
+          <View style={[styles.fastingBanner, { backgroundColor: "#D97706" + "18", borderColor: "#D97706" + "40" }]}>
+            <Text style={styles.fastingBannerIcon}>{todayFasting.icon}</Text>
+            <Text style={[styles.fastingBannerText, { color: "#92400E" }]}>
+              تذكير: يصادف اليوم صيام {todayFasting.name} · تقبّل الله أعمالكم
+            </Text>
+          </View>
+        )}
+
         <View style={[styles.banner, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
           <Text style={[styles.bannerAyah, { color: colors.primary }]}>
             ﴿وَلَذِكْرُ اللَّهِ أَكْبَرُ﴾
@@ -217,7 +262,7 @@ export default function AzkarScreen() {
           </Text>
         </View>
 
-        {/* Electronic Tasbeeh */}
+        {/* Electronic Tasbeeh — compact refactored */}
         <TasbeehCard />
 
         {/* Featured cards — full width */}
@@ -276,10 +321,7 @@ export default function AzkarScreen() {
               onPress={() => router.push(`/azkar/${cat.id}`)}
               style={({ pressed }) => [
                 styles.cardWrapper,
-                {
-                  opacity: pressed ? 0.88 : 1,
-                  transform: [{ scale: pressed ? 0.97 : 1 }],
-                },
+                { opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
               ]}
             >
               <LinearGradient
@@ -305,9 +347,7 @@ export default function AzkarScreen() {
                   </View>
                 </View>
                 <Text style={styles.cardTitle}>{cat.title}</Text>
-                <Text style={styles.cardSubtitle} numberOfLines={2}>
-                  {cat.subtitle}
-                </Text>
+                <Text style={styles.cardSubtitle} numberOfLines={2}>{cat.subtitle}</Text>
                 {(dayCounters[cat.id] ?? 0) > 0 && (
                   <View style={[styles.cardDayRow, { backgroundColor: "rgba(255,255,255,0.22)" }]}>
                     <Feather name="award" size={12} color="#fff" />
@@ -319,31 +359,13 @@ export default function AzkarScreen() {
           ))}
         </View>
 
-        <View
-          style={[
-            styles.hadithCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              shadowColor: colors.primary,
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.07,
-              shadowRadius: 10,
-              elevation: 3,
-            },
-          ]}
-        >
-          <LinearGradient
-            colors={[colors.gradientStart, colors.gradientEnd]}
-            style={styles.hadithBar}
-          />
+        <View style={[styles.hadithCard, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 }]}>
+          <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} style={styles.hadithBar} />
           <View style={styles.hadithBody}>
             <Text style={[styles.hadithText, { color: colors.foreground }]}>
               «مَنْ قَالَ: لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ ـ مئة مرة في اليوم»
             </Text>
-            <Text style={[styles.hadithSource, { color: colors.mutedForeground }]}>
-              متفق عليه
-            </Text>
+            <Text style={[styles.hadithSource, { color: colors.mutedForeground }]}>متفق عليه</Text>
           </View>
         </View>
       </ScrollView>
@@ -353,332 +375,80 @@ export default function AzkarScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  gradientHeader: {
-    paddingHorizontal: 20,
-    paddingBottom: 18,
-    gap: 4,
-  },
-  headerTitleWhite: {
-    fontSize: 26,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    textAlign: "right",
-  },
-  headerSubWhite: {
-    fontSize: 14,
-    color: "rgba(255,255,255,0.75)",
-    textAlign: "right",
-  },
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 16,
-  },
-  banner: {
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingVertical: 20,
-    paddingHorizontal: 20,
-    alignItems: "center",
-    gap: 6,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  bannerAyah: {
-    fontSize: 22,
-    fontWeight: "700",
-    textAlign: "center",
-    lineHeight: 36,
-  },
-  bannerRef: {
-    fontSize: 13,
-    textAlign: "center",
-  },
-  // ── Tasbeeh Card ─────────────────────────────────────────────────────────
-  tasbeehCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  tasbeehHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  tasbeehTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-  },
-  tasbeehResetBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  tasbeehResetText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  phraseSelector: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  phraseSelectorText: {
-    fontSize: 16,
-    fontWeight: "600",
-    flex: 1,
-    textAlign: "right",
-    marginRight: 8,
-    writingDirection: "rtl",
-  },
-  phraseDropdown: {
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  phraseOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  phraseOptionText: {
-    fontSize: 15,
-    flex: 1,
-    textAlign: "right",
-    writingDirection: "rtl",
-  },
-  tasbeehCircleWrapper: {
-    alignItems: "center",
-    paddingVertical: 8,
-  },
-  tasbeehCircleOuter: {
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tasbeehCircleGlow: {
-    width: 174,
-    height: 174,
-    borderRadius: 87,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tasbeehCircleInner: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-  tasbeehCountText: {
-    fontSize: 52,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    lineHeight: 60,
-  },
-  tasbeehPhraseSmall: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.85)",
-    fontWeight: "600",
-  },
-  tasbeehHint: {
-    fontSize: 12,
-    textAlign: "center",
-  },
+  gradientHeader: { paddingHorizontal: 20, paddingBottom: 18, gap: 4 },
+  headerTitleWhite: { fontSize: 26, fontWeight: "700", color: "#FFFFFF", textAlign: "right" },
+  headerSubWhite:   { fontSize: 14, color: "rgba(255,255,255,0.75)", textAlign: "right" },
+  content:          { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
+
+  // Fasting banner
+  fastingBanner:     { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
+  fastingBannerIcon: { fontSize: 20 },
+  fastingBannerText: { flex: 1, fontSize: 13, fontWeight: "600", textAlign: "right", lineHeight: 20 },
+
+  banner: { borderRadius: 18, borderWidth: 1, paddingVertical: 20, paddingHorizontal: 20, alignItems: "center", gap: 6, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 2 },
+  bannerAyah: { fontSize: 22, fontWeight: "700", textAlign: "center", lineHeight: 36 },
+  bannerRef:  { fontSize: 13, textAlign: "center" },
+
+  // ── Compact TasbeehCard ────────────────────────────────────────────────────
+  tasbeehCard:    { borderRadius: 20, borderWidth: 1, padding: 14, gap: 10, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 4 },
+  phraseSelector: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1 },
+  phraseSelectorText: { fontSize: 15, fontWeight: "600", flex: 1, textAlign: "right", marginRight: 8, writingDirection: "rtl" },
+  phraseDropdown: { borderRadius: 12, borderWidth: 1, overflow: "hidden" },
+  phraseOption:   { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10 },
+  phraseOptionText: { fontSize: 14, flex: 1, textAlign: "right", writingDirection: "rtl" },
+
+  // Compact main area (circle + side info)
+  tasbeehMain:    { flexDirection: "row", alignItems: "center", gap: 14 },
+  tasbeehBtnWrap: { alignItems: "center" },
+  tasbeehOuter:   { width: 120, height: 120, borderRadius: 60, alignItems: "center", justifyContent: "center" },
+  tasbeehGlow:    { width: 108, height: 108, borderRadius: 54, alignItems: "center", justifyContent: "center" },
+  tasbeehInner:   { width: 96, height: 96, borderRadius: 48, alignItems: "center", justifyContent: "center" },
+  tasbeehCount:   { fontSize: 36, fontWeight: "800", color: "#FFFFFF", lineHeight: 42 },
+
+  // Side info column
+  tasbeehSide:    { flex: 1, alignItems: "flex-end", gap: 8 },
+  tasbeehPhrase:  { fontSize: 17, fontWeight: "700", textAlign: "right", writingDirection: "rtl" },
+  tasbeehSubRow:  { flexDirection: "row", alignItems: "center", gap: 6 },
+  roundsPill:     { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
+  roundsText:     { fontSize: 11, fontWeight: "600" },
+  remainderPill:  { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
+  remainderText:  { fontSize: 11, fontWeight: "700" },
+  resetBtn:       { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  resetText:      { fontSize: 12, fontWeight: "600" },
+  tapHint:        { fontSize: 10, textAlign: "right" },
+
   // ── Featured card ─────────────────────────────────────────────────────────
-  featuredWrapper: {
-    width: "100%",
-  },
-  featuredCard: {
-    borderRadius: 22,
-    padding: 20,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  featuredContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-  },
-  featuredLeft: {
-    alignItems: "center",
-    gap: 8,
-  },
-  iconWrapLg: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  featuredStars: {
-    flexDirection: "row",
-    gap: 4,
-  },
-  featuredText: {
-    flex: 1,
-    alignItems: "flex-end",
-    gap: 6,
-  },
-  featuredTitle: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    textAlign: "right",
-  },
-  featuredSubtitle: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.85)",
-    textAlign: "right",
-  },
-  featuredMeta: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-  },
-  // ── Categories Grid ───────────────────────────────────────────────────────
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  cardWrapper: {
-    width: "47%",
-  },
-  card: {
-    borderRadius: 20,
-    padding: 16,
-    gap: 8,
-    alignItems: "flex-end",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  cardIconRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-  },
-  iconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardPillsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  donePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 20,
-  },
-  donePillText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  countPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  countText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  dayCountWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  dayCountText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#FFFFFF",
-  },
-  cardDayRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 10,
-    alignSelf: "flex-end",
-    marginTop: 2,
-  },
-  cardDayText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#FFFFFF",
-  },
-  cardTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    textAlign: "right",
-    color: "#FFFFFF",
-  },
-  cardSubtitle: {
-    fontSize: 11,
-    textAlign: "right",
-    lineHeight: 17,
-    color: "rgba(255,255,255,0.85)",
-  },
-  hadithCard: {
-    borderRadius: 18,
-    borderWidth: 1,
-    overflow: "hidden",
-    flexDirection: "row",
-  },
-  hadithBar: {
-    width: 4,
-  },
-  hadithBody: {
-    flex: 1,
-    padding: 16,
-    gap: 8,
-    alignItems: "flex-end",
-  },
-  hadithText: {
-    fontSize: 15,
-    lineHeight: 26,
-    textAlign: "right",
-    fontWeight: "500",
-  },
-  hadithSource: {
-    fontSize: 12,
-  },
+  featuredWrapper: { width: "100%" },
+  featuredCard:    { borderRadius: 22, padding: 20, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 8 },
+  featuredContent: { flexDirection: "row", alignItems: "center", gap: 16 },
+  featuredLeft:    { alignItems: "center", gap: 8 },
+  iconWrapLg:      { width: 64, height: 64, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  featuredText:    { flex: 1, alignItems: "flex-end", gap: 6 },
+  featuredTitle:   { fontSize: 22, fontWeight: "800", color: "#FFFFFF", textAlign: "right" },
+  featuredSubtitle:{ fontSize: 13, color: "rgba(255,255,255,0.85)", textAlign: "right" },
+  featuredMeta:    { flexDirection: "row", gap: 8, alignItems: "center" },
+
+  // Categories Grid
+  grid:            { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  cardWrapper:     { width: "47%" },
+  card:            { borderRadius: 20, padding: 16, gap: 8, alignItems: "flex-end", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 6 },
+  cardIconRow:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%" },
+  iconWrap:        { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  cardPillsRow:    { flexDirection: "row", alignItems: "center", gap: 6 },
+  donePill:        { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 20 },
+  donePillText:    { fontSize: 10, fontWeight: "700", color: "#FFFFFF" },
+  countPill:       { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  countText:       { fontSize: 13, fontWeight: "700", color: "#FFFFFF" },
+  dayCountWrap:    { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+  dayCountText:    { fontSize: 11, fontWeight: "800", color: "#FFFFFF" },
+  cardDayRow:      { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, alignSelf: "flex-end", marginTop: 2 },
+  cardDayText:     { fontSize: 12, fontWeight: "800", color: "#FFFFFF" },
+  cardTitle:       { fontSize: 17, fontWeight: "700", textAlign: "right", color: "#FFFFFF" },
+  cardSubtitle:    { fontSize: 11, textAlign: "right", lineHeight: 17, color: "rgba(255,255,255,0.85)" },
+
+  hadithCard:      { borderRadius: 18, borderWidth: 1, overflow: "hidden", flexDirection: "row" },
+  hadithBar:       { width: 4 },
+  hadithBody:      { flex: 1, padding: 16, gap: 8, alignItems: "flex-end" },
+  hadithText:      { fontSize: 15, lineHeight: 26, textAlign: "right", fontWeight: "500" },
+  hadithSource:    { fontSize: 12 },
 });

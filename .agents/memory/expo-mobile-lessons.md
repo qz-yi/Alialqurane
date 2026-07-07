@@ -28,3 +28,20 @@ description: Non-obvious pitfalls and decisions for the Quran & Azkar Expo app (
 ## Audio URL format
 `https://cdn.islamic.network/quran/audio/128/{reciterId}/{globalAyahNumber}.mp3`
 Global ayah number = sum(versesCount of surahs 1..id-1) + ayahInSurah. See `utils/ayahNumbers.ts`.
+
+## Fetch lifecycle in modal components
+Any `fetch()` inside a `useEffect` that runs on visibility change must use `AbortController` and return `controller.abort()` as cleanup. Ignore `AbortError` in the catch block. Without this, closing a modal mid-request leaves a live promise that updates unmounted state.
+
+**Why:** Race condition — rapidly opening different ayat queues up multiple concurrent fetches, last-one-wins can show wrong tafsir.
+
+## Long-press vs tap conflict on RN Text
+When a `<Text>` has both `onPress` (audio action) and `onLongPress` (secondary action), use a `useRef` boolean flag: set `longPressRef.current = true` in `onLongPress`, check and reset it at the top of `onPress`. This suppresses the tap side-effect when the user held down.
+
+**Why:** RN Text does not have `delayLongPress` (that's a `Pressable` prop); the press fires after the long-press gesture settles, so you must guard it manually.
+
+## Root-level background in Expo Router
+To apply a gradient/image background globally (below all screens): extract an inner component `RootLayoutNav` inside the `AppProvider`, read `appBg` from context there, and wrap `<Stack>` with `<LinearGradient>` or `<ImageBackground>` based on type. The outer `RootLayout` only handles fonts + providers and renders `<RootLayoutNav>`.
+
+## AsyncStorage keys in AppContext
+- `@last_open_ts` — ISO timestamp of last app open; used for 48h streak reset
+- `@app_bg` — serialised `AppBg` object for wallpaper preference (`{ type:"preset"; id:string; colors:[string,string] } | { type:"custom"; uri:string } | null`)

@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import AudioPlayer from "@/components/AudioPlayer";
+import TafsirModal from "@/components/TafsirModal";
 import { SURAHS } from "@/constants/surahs";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
@@ -212,6 +213,11 @@ export default function SurahScreen() {
   const [reciterIndex,     setReciterIndex]     = useState(0);
   const [showReciterModal, setShowReciterModal] = useState(false);
 
+  // ── Tafsir state ─────────────────────────────────────────────────────────────
+  const [tafsirAyah, setTafsirAyah] = useState<{ num: number; text: string } | null>(null);
+  // Suppress tap-audio after long-press so they don't conflict
+  const longPressRef = useRef(false);
+
   const currentAyahRef    = useRef<number | null>(null);
   const reciterIndexRef   = useRef(0);
   const dataRef           = useRef<SurahData | null>(null);
@@ -393,6 +399,14 @@ export default function SurahScreen() {
         </View>
       </LinearGradient>
 
+      {/* ── Tafsir long-press hint ── */}
+      <View style={[styles.tafsirHintBar, { backgroundColor: colors.secondary + "CC" }]}>
+        <Feather name="info" size={11} color={colors.mutedForeground} />
+        <Text style={[styles.tafsirHintText, { color: colors.mutedForeground }]}>
+          انقر باستمرار على أي آية لقراءة التفسير
+        </Text>
+      </View>
+
       {/* ── Control bar ── */}
       <View style={[styles.controlBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         <Pressable
@@ -468,7 +482,14 @@ export default function SurahScreen() {
                 return (
                   <Text
                     key={ayah.numberInSurah}
-                    onPress={() => handleAyahTap(ayah.numberInSurah)}
+                    onPress={() => {
+                      if (longPressRef.current) { longPressRef.current = false; return; }
+                      handleAyahTap(ayah.numberInSurah);
+                    }}
+                    onLongPress={() => {
+                      longPressRef.current = true;
+                      setTafsirAyah({ num: ayah.numberInSurah, text: display });
+                    }}
                     style={
                       isActive
                         ? { color: colors.primary, backgroundColor: colors.primary + "1A" }
@@ -522,6 +543,17 @@ export default function SurahScreen() {
           onClose={handleClose}
           onCycleReciter={handleOpenReciterPicker}
           bottomOffset={insets.bottom}
+        />
+      )}
+
+      {/* ── Tafsir modal ── */}
+      {tafsirAyah && (
+        <TafsirModal
+          visible={!!tafsirAyah}
+          surahId={surahId}
+          ayahNum={tafsirAyah.num}
+          ayahText={tafsirAyah.text}
+          onClose={() => setTafsirAyah(null)}
         />
       )}
 
@@ -603,6 +635,8 @@ const styles = StyleSheet.create({
   playSurahText:     { fontSize: 12, fontWeight: "700", color: "#fff" },
   reciterChip:       { flex: 1, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },
   reciterChipText:   { flex: 1, fontSize: 11, fontWeight: "500" },
+  tafsirHintBar:     { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 6, justifyContent: "center" },
+  tafsirHintText:    { fontSize: 10, fontWeight: "500", textAlign: "center" },
   scrollContent:     { paddingHorizontal: 10, paddingTop: 12 },
   bookmarkBanner:    { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, marginBottom: 10 },
   bookmarkText:      { fontSize: 13, fontWeight: "600" },

@@ -1,0 +1,33 @@
+CRITICAL FEATURE EXPANSION & UI REFACTORING REQUIRED:
+
+Please implement the following 6 features and system logic enhancements accurately across the application components:
+
+1. [Streak Reset Logic & Warning (تصفير الأيام)]:
+   - Update the global app-open streak tracker (AsyncStorage).
+   - Check the difference between the current date and the `@last_checked_date`. If the user leaves the app for 2 consecutive days or more (difference >= 48 hours), automatically reset the streak counter to 0.
+   - Display a prominent warning message/banner on the Home Screen stating: 
+     "(تنبيه: في حال تم ترك التطبيق لمدة يومين متتاليين، سيتم إعادة عداد الأيام المتواصلة إلى الصفر)".
+
+2. [Hijri Calendar Fasting Markers & Dynamic Notification]:
+   - Inside the Hijri Calendar component, automatically highlight/mark recommended fasting days (أيام الصيام المستحبة والمفروضة) such as Day of Arafah, Ashura, Ghadir, Dahw al-Ardh (دحو الأرض), and the White Days (الأيام البيض).
+   - Inside the Azkar (الأذكار) tab, add a dynamic center-aligned alert/banner container that displays a contextual reminder if today is a fasting day, e.g., "تذكير: يصادف اليوم صيام دحو الأرض - تقبل الله أعمالكم".
+
+3. [Long-Press Tafsir (تفسير الآيات)]:
+   - Inside the Quran rendering screens, add a small, elegant hint text at the top in a light, small font: "(انقر باستمرار على أي آية لقراءة التفسير)".
+   - Implement a `onLongPress` gesture detector on each Ayah block. 
+   - When triggered, open a beautiful new dedicated Modal or Screen that displays the full Tafsir (using reliable scholastic sources like Tafsir Al-Mizan or Al-Amthal). Ensure this data is structured cleanly and reads seamlessly.
+
+4. [Profile Tab: Dynamic Background Customization]:
+   - Inside the Profile (الملف الشخصي) tab, add a "تغيير خلفية التطبيق" (Change App Background) management section.
+   - Implement an image picker allowing users to upload any custom image from their local photo gallery using `expo-image-picker`.
+   - Provide a pre-bundled grid of premium default wallpapers including high-quality visuals of Holy Sanctuaries: Makkah/Madinah (الحرمين), Imam Ali Holy Shrine (العلوية), Imam Hussain Holy Shrine (الحسينية), and Al-Abbas Holy Shrine (العباسية). Save the selected preference globally to style the main app background layout wrapper.
+
+5. [Quran Tab: Sidebar/Tab Navigation for Juz' (الأجزاء)]:
+   - Inside the main Quran container tab, add a new clean toggle button or side-tab option titled "الأجزاء" alongside the "السور" list.
+   - Clicking "الأجزاء" must display a clean, ordered list from Juz' 1 to Juz' 30. Tapping any Juz' must calculate its starting Surah and Ayah index, navigating the user directly to that exact spot instantly.
+
+6. [Azkar Tab: Misbaha (المسبحة) UI Compact Refactor]:
+   - The current electronic Misbaha component takes up too much screen estate. Completely refactor its layout to be highly elegant, compact, and space-efficient.
+   - Downsize the click target into a beautifully designed, modern circular ripple button with minimal clean typography, moving secondary reset or count labels into a neat, horizontal inline sub-row to maximize scannability.
+
+Refactor the state stores, local database triggers, and UI stylesheets now to implement these exact features cleanly.

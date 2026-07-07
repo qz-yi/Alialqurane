@@ -26,6 +26,12 @@ export interface LastReadState {
   savedAt:   string;
 }
 
+// ── App background ───────────────────────────────────────────────────────────
+export type AppBg =
+  | { type: "preset"; id: string; colors: [string, string] }
+  | { type: "custom"; uri: string }
+  | null;
+
 interface AppContextType {
   isLoading: boolean;
   hasSeenSplash: boolean;
@@ -47,11 +53,16 @@ interface AppContextType {
   // ── Resume reading ──────────────────────────────────────────────────────────
   lastReadState: LastReadState | null;
   saveLastReadState: (state: Omit<LastReadState, "savedAt">) => Promise<void>;
+  // ── App background ──────────────────────────────────────────────────────────
+  appBg: AppBg;
+  setAppBg: (bg: AppBg) => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextType | null>(null);
 
-const LAST_READ_KEY = "@last_read_state";
+const LAST_READ_KEY   = "@last_read_state";
+const LAST_OPEN_KEY   = "@last_open_ts";   // ISO timestamp of last app-open
+const APP_BG_KEY      = "@app_bg";
 
 function applyWebDarkClass(isDark: boolean) {
   if (Platform.OS === "web" && typeof document !== "undefined") {
@@ -70,11 +81,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastReadDate, setLastReadDate] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(22);
   const [lastReadState, setLastReadState] = useState<LastReadState | null>(null);
+  const [appBg, _setAppBg] = useState<AppBg>(null);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [seen, scheme, lang, name, av, streak, lastRead, fs, lrs] =
+        const [seen, scheme, lang, name, av, streak, lastRead, fs, lrs, bgRaw, lastOpenRaw] =
           await Promise.all([
             AsyncStorage.getItem("hasSeenSplash"),
             AsyncStorage.getItem("colorScheme"),
@@ -85,6 +97,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             AsyncStorage.getItem("lastReadDate"),
             AsyncStorage.getItem("fontSize"),
             AsyncStorage.getItem(LAST_READ_KEY),
+            AsyncStorage.getItem(APP_BG_KEY),
+            AsyncStorage.getItem(LAST_OPEN_KEY),
           ]);
 
         if (seen === "true") _setHasSeenSplash(true);
@@ -98,11 +112,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (av) {
           try { _setAvatar(JSON.parse(av)); } catch {}
         }
-        if (streak) setDailyStreak(parseInt(streak, 10));
-        if (lastRead) setLastReadDate(lastRead);
+
+        // ── 48-hour streak reset logic ──────────────────────────────────────
+        let currentStreak = streak ? parseInt(streak, 10) : 0;
+        const nowMs = Date.now();
+
+        if (lastOpenRaw) {
+          const lastOpenMs = parseInt(lastOpenRaw, 10);
+          const diffHours  = (nowMs - lastOpenMs) / (1000 * 60 * 60);
+          if (diffHours >= 48) {
+            // User was away for 2+ days — reset streak
+            currentStreak = 0;
+            await Promise.all([
+              AsyncStorage.setItem("dailyStreak", "0"),
+              // Also clear lastReadDate so recordRead starts fresh
+              AsyncStorage.removeItem("lastReadDate"),
+            ]);
+          }
+        }
+        // Record current open timestamp
+        await AsyncStorage.setItem(LAST_OPEN_KEY, nowMs.toString());
+
+        setDailyStreak(currentStreak);
+        if (lastRead && currentStreak > 0) setLastReadDate(lastRead);
+
         if (fs) setFontSize(parseInt(fs, 10));
         if (lrs) {
           try { setLastReadState(JSON.parse(lrs)); } catch {}
+        }
+        if (bgRaw) {
+          try { _setAppBg(JSON.parse(bgRaw)); } catch {}
         }
       } catch {} finally {
         setIsLoading(false);
@@ -136,6 +175,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setAvatar = async (data: AvatarData) => {
     _setAvatar(data);
     await AsyncStorage.setItem("avatar", JSON.stringify(data));
+  };
+
+  const setAppBg = async (bg: AppBg) => {
+    _setAppBg(bg);
+    if (bg) {
+      await AsyncStorage.setItem(APP_BG_KEY, JSON.stringify(bg));
+    } else {
+      await AsyncStorage.removeItem(APP_BG_KEY);
+    }
   };
 
   const recordRead = async () => {
@@ -191,6 +239,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         decreaseFontSize,
         lastReadState,
         saveLastReadState,
+        appBg,
+        setAppBg,
       }}
     >
       {children}
