@@ -106,7 +106,7 @@ export default function QuranScreen() {
         style={({ pressed }) => [
           styles.surahRow,
           {
-            backgroundColor: colors.card,
+            backgroundColor: colors.glass,
             borderColor: colors.border,
             opacity: pressed ? 0.85 : 1,
             transform: [{ scale: pressed ? 0.985 : 1 }],
@@ -152,7 +152,7 @@ export default function QuranScreen() {
           style={({ pressed }) => [
             styles.juzRow,
             {
-              backgroundColor: colors.card,
+              backgroundColor: colors.glass,
               borderColor: colors.border,
               opacity: pressed ? 0.85 : 1,
               transform: [{ scale: pressed ? 0.985 : 1 }],
@@ -240,7 +240,7 @@ export default function QuranScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
       <LinearGradient
         colors={[colors.gradientStart, colors.gradientEnd]}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}

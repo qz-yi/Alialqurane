@@ -533,8 +533,9 @@ const ruleStyles = StyleSheet.create({
 function TabBar({
   categories, activeIdx, onSelect,
 }: { categories: TajweedCategory[]; activeIdx: number; onSelect: (i: number) => void }) {
+  const colors = useColors();
   return (
-    <View style={tabStyles.container}>
+    <View style={[tabStyles.container, { backgroundColor: colors.glass }]}>
       {categories.map((cat, i) => {
         const active = activeIdx === i;
         return (
@@ -558,7 +559,7 @@ function TabBar({
 }
 
 const tabStyles = StyleSheet.create({
-  container: { flexDirection: "row", backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#E8E8E8" },
+  container: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#E8E8E8" },
   tab:       { flex: 1, alignItems: "center", paddingTop: 9, paddingBottom: 8, gap: 2, position: "relative" },
   tabLabel:  { textAlign: "center" },
   tabSub:    { fontSize: 10, textAlign: "center" },
@@ -583,7 +584,7 @@ export default function LearnScreen() {
   const activeCat = TAJWEED[activeTab];
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
       {/* ── Gradient header ── */}
       <LinearGradient
         colors={activeCat.gradient}

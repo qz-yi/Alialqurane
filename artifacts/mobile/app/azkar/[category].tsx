@@ -59,7 +59,7 @@ function AzkarCard({
   const progress = (item.count - item.remaining) / item.count;
   const bgColor  = glowAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [colors.card, colors.accent],
+    outputRange: [colors.glass, colors.accent],
   });
 
   return (
@@ -165,7 +165,7 @@ export default function AzkarDetailScreen() {
 
   if (!cat) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={styles.container}>
         <Pressable onPress={() => router.back()} style={styles.backOnly}>
           <Feather name="chevron-right" size={24} color={colors.primary} />
         </Pressable>
@@ -177,9 +177,9 @@ export default function AzkarDetailScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
       {/* ── Header ── */}
-      <View style={[styles.header, { paddingTop: topPad + 8, borderBottomColor: colors.border, backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad + 8, borderBottomColor: colors.border, backgroundColor: "transparent" }]}>
         <Pressable onPress={() => router.back()} style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
           <Feather name="chevron-right" size={24} color={colors.primary} />
         </Pressable>
@@ -208,7 +208,7 @@ export default function AzkarDetailScreen() {
       </View>
 
       {/* ── Progress bar ── */}
-      <View style={[styles.progressHeader, { backgroundColor: colors.secondary, borderBottomColor: colors.border }]}>
+      <View style={[styles.progressHeader, { backgroundColor: colors.glassSubtle, borderBottomColor: colors.border }]}>
         <View style={[styles.progressBarBg, { backgroundColor: colors.border }]}>
           <View style={[styles.progressBarFill, { backgroundColor: cat.color, width: `${(completedCount / items.length) * 100}%` }]} />
         </View>
@@ -219,7 +219,7 @@ export default function AzkarDetailScreen() {
 
       {/* ── Completion banner + day counter button ── */}
       {allDone && (
-        <View style={[styles.doneSection, { backgroundColor: colors.accent, borderBottomColor: colors.border }]}>
+        <View style={[styles.doneSection, { backgroundColor: colors.glass, borderBottomColor: colors.border }]}>
           <View style={styles.doneBannerRow}>
             <Feather name="check-circle" size={20} color={colors.primary} />
             <Text style={[styles.doneText, { color: colors.primary }]}>

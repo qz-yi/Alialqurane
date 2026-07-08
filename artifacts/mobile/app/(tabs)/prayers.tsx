@@ -400,8 +400,8 @@ export default function PrayersScreen() {
     const timeStr = t ? fmt12(t) : "--:--";
     const notifOn = settings.notif[item.key as keyof NotifToggles] ?? false;
 
-    let rowBg = colors.card;
-    let borderColor = colors.border;
+    let rowBg: string = colors.glass;
+    let borderColor: string = colors.border;
     if (isCurrent) { rowBg = colors.primary + "22"; borderColor = colors.primary; }
     else if (isNext) { rowBg = "#D4A01722"; borderColor = "#D4A017"; }
 
@@ -461,7 +461,7 @@ export default function PrayersScreen() {
     : CITIES;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
       {/* ── Header ── */}
       <LinearGradient
         colors={[colors.gradientStart, colors.gradientEnd]}
@@ -493,7 +493,7 @@ export default function PrayersScreen() {
 
       {/* ── Next prayer countdown card ── */}
       {nextPrayer && timesMap && (
-        <View style={[styles.countdownCard, { backgroundColor: colors.card, borderColor: "#D4A017" }]}>
+        <View style={[styles.countdownCard, { backgroundColor: colors.glass, borderColor: "#D4A017" }]}>
           <View style={styles.countdownLeft}>
             <Text style={styles.countdownPrayerIcon}>{nextPrayer.icon}</Text>
             <View>
@@ -530,7 +530,7 @@ export default function PrayersScreen() {
           ListFooterComponent={
             <View style={styles.footer}>
               {/* Asr madhab toggle */}
-              <View style={[styles.madhabRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={[styles.madhabRow, { backgroundColor: colors.glass, borderColor: colors.border }]}>
                 <Text style={[styles.madhabLabel, { color: colors.foreground }]}>العصر حنفي</Text>
                 <Switch
                   value={settings.asrMadhab === "Hanafi"}

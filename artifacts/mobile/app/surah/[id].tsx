@@ -371,7 +371,7 @@ export default function SurahScreen() {
   const currentReciter = RECITERS[reciterIndex];
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
       {/* ── Gradient header ── */}
       <LinearGradient
         colors={[colors.gradientStart, colors.gradientEnd]}
@@ -408,7 +408,7 @@ export default function SurahScreen() {
       </View>
 
       {/* ── Control bar ── */}
-      <View style={[styles.controlBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+      <View style={[styles.controlBar, { backgroundColor: colors.glass, borderBottomColor: colors.border }]}>
         <Pressable
           onPress={handlePlaySurah}
           disabled={isAudioLoading}
@@ -568,7 +568,7 @@ export default function SurahScreen() {
           style={styles.modalOverlay}
           onPress={() => setShowReciterModal(false)}
         >
-          <Pressable style={[styles.modalSheet, { backgroundColor: colors.card }]} onPress={() => {}}>
+          <Pressable style={[styles.modalSheet, { backgroundColor: colors.glass }]} onPress={() => {}}>
             {/* Header */}
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.foreground }]}>اختر القارئ</Text>

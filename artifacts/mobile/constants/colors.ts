@@ -22,6 +22,10 @@ const colors = {
     streakGoldBg: "#FEF3C7",
     gradientStart: "#065F46",
     gradientEnd: "#047857",
+    // Glassmorphism tokens — semi-transparent surfaces that let wallpaper show through
+    glass: "rgba(255, 255, 255, 0.85)" as const,
+    glassSubtle: "rgba(255, 255, 255, 0.70)" as const,
+    glassStrong: "rgba(255, 255, 255, 0.94)" as const,
   },
   dark: {
     text: "#F0FDF4",
@@ -46,6 +50,10 @@ const colors = {
     streakGoldBg: "#2D1B00",
     gradientStart: "#052E16",
     gradientEnd: "#064E3B",
+    // Glassmorphism tokens — dark tinted glass for dark mode
+    glass: "rgba(4, 14, 9, 0.86)" as const,
+    glassSubtle: "rgba(4, 14, 9, 0.68)" as const,
+    glassStrong: "rgba(4, 14, 9, 0.94)" as const,
   },
   radius: 16,
 };

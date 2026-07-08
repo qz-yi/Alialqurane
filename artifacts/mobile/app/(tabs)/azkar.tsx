@@ -95,7 +95,7 @@ function TasbeehCard() {
   const remainder = count % 33;
 
   return (
-    <View style={[styles.tasbeehCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View style={[styles.tasbeehCard, { backgroundColor: colors.glass, borderColor: colors.border }]}>
       {/* Phrase selector dropdown trigger */}
       <Pressable
         onPress={() => setShowPhrases((v) => !v)}
@@ -108,7 +108,7 @@ function TasbeehCard() {
       </Pressable>
 
       {showPhrases && (
-        <View style={[styles.phraseDropdown, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.phraseDropdown, { backgroundColor: colors.glass, borderColor: colors.border }]}>
           {TASBEEH_PHRASES.map((phrase, i) => (
             <Pressable
               key={i}
@@ -228,7 +228,7 @@ export default function AzkarScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
       <LinearGradient
         colors={[colors.gradientStart, colors.gradientEnd]}
         start={{ x: 0, y: 0 }}
@@ -253,7 +253,7 @@ export default function AzkarScreen() {
           </View>
         )}
 
-        <View style={[styles.banner, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
+        <View style={[styles.banner, { backgroundColor: colors.glass, borderColor: colors.border, shadowColor: colors.primary }]}>
           <Text style={[styles.bannerAyah, { color: colors.primary }]}>
             ﴿وَلَذِكْرُ اللَّهِ أَكْبَرُ﴾
           </Text>
@@ -359,7 +359,7 @@ export default function AzkarScreen() {
           ))}
         </View>
 
-        <View style={[styles.hadithCard, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 }]}>
+        <View style={[styles.hadithCard, { backgroundColor: colors.glass, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 }]}>
           <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} style={styles.hadithBar} />
           <View style={styles.hadithBody}>
             <Text style={[styles.hadithText, { color: colors.foreground }]}>

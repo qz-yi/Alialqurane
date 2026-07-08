@@ -57,7 +57,7 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : colors.card,
+          backgroundColor: "transparent",
           borderTopWidth: 1,
           borderTopColor: colors.border,
           elevation: 0,
@@ -71,9 +71,9 @@ function ClassicTabLayout() {
               tint={isDark ? "dark" : "light"}
               style={StyleSheet.absoluteFill}
             />
-          ) : isWeb ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]} />
-          ) : null,
+          ) : (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
+          ),
         tabBarLabelStyle: { fontSize: 10, fontWeight: "600", paddingBottom: 2 },
       }}
     >

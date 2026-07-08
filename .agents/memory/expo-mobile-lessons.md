@@ -42,6 +42,13 @@ When a `<Text>` has both `onPress` (audio action) and `onLongPress` (secondary a
 ## Root-level background in Expo Router
 To apply a gradient/image background globally (below all screens): extract an inner component `RootLayoutNav` inside the `AppProvider`, read `appBg` from context there, and wrap `<Stack>` with `<LinearGradient>` or `<ImageBackground>` based on type. The outer `RootLayout` only handles fonts + providers and renders `<RootLayoutNav>`.
 
+## Glassmorphism background architecture
+`colors.glass`, `colors.glassSubtle`, `colors.glassStrong` are added to both light and dark palettes in `constants/colors.ts`. All screen root containers are transparent; the background color (or wallpaper) comes from `RootLayoutNav` in `_layout.tsx` only.
+
+**Why:** Previously each screen had `backgroundColor: colors.background` on its root View, which blocked any wallpaper set by the user. The fix makes screens transparent and puts the base background on the layout wrapper — one place to rule them all.
+
+**How to apply:** New screens must NOT set `backgroundColor` on their root container. Cards/sections use `colors.glass`. Sub-headers use `transparent`. Modals that are truly full-screen (city picker etc.) may stay opaque for legibility.
+
 ## AsyncStorage keys in AppContext
 - `@last_open_ts` — ISO timestamp of last app open; used for 48h streak reset
 - `@app_bg` — serialised `AppBg` object for wallpaper preference (`{ type:"preset"; id:string; colors:[string,string] } | { type:"custom"; uri:string } | null`)

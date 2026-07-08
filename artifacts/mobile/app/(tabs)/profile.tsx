@@ -128,8 +128,8 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border, backgroundColor: colors.background }]}>
+    <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border, backgroundColor: "transparent" }]}>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>{t.profileTitle}</Text>
       </View>
 
@@ -182,12 +182,12 @@ export default function ProfileScreen() {
         </LinearGradient>
 
         <View style={styles.statsRow}>
-          <View style={[styles.statCard, { backgroundColor: colors.streakGoldBg, borderColor: colors.streakGold + "40", shadowColor: colors.streakGold, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 8, elevation: 3 }]}>
+          <View style={[styles.statCard, { backgroundColor: colors.glass, borderColor: colors.streakGold + "60", shadowColor: colors.streakGold, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 8, elevation: 3 }]}>
             <Feather name="zap" size={22} color={colors.streakGold} />
             <Text style={[styles.statValue, { color: colors.streakGold }]}>{dailyStreak}</Text>
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{t.streakLabel}</Text>
           </View>
-          <View style={[styles.statCard, { backgroundColor: readToday ? colors.secondary : colors.muted, borderColor: readToday ? colors.primary + "40" : colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 }]}>
+          <View style={[styles.statCard, { backgroundColor: colors.glass, borderColor: readToday ? colors.primary + "60" : colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 }]}>
             <Feather name="check-circle" size={22} color={readToday ? colors.primary : colors.mutedForeground} />
             <Text style={[styles.statValue, { color: readToday ? colors.primary : colors.mutedForeground }]}>
               {readToday ? "✓" : "–"}
@@ -197,7 +197,7 @@ export default function ProfileScreen() {
         </View>
 
         {/* ── Background Customization Section ── */}
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.section, { backgroundColor: colors.glass, borderColor: colors.border }]}>
           <View style={styles.sectionHeaderRow}>
             <Feather name="image" size={16} color={colors.primary} />
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>تغيير خلفية التطبيق</Text>
@@ -270,7 +270,7 @@ export default function ProfileScreen() {
         </View>
 
         {/* Settings */}
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }]}>
+        <View style={[styles.section, { backgroundColor: colors.glass, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground, paddingHorizontal: 16, paddingVertical: 12 }]}>{t.settings}</Text>
 
           <View style={[styles.settingRow, { borderTopColor: colors.border }]}>
@@ -315,7 +315,7 @@ export default function ProfileScreen() {
         {/* Offline Quran */}
         <Pressable
           onPress={() => router.push("/offline-quran")}
-          style={({ pressed }) => [styles.dedicationBtn, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 }]}
+          style={({ pressed }) => [styles.dedicationBtn, { backgroundColor: colors.glass, borderColor: colors.border, opacity: pressed ? 0.85 : 1, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 }]}
         >
           <View style={styles.dedicationContent}>
             <View style={styles.dedicationText}>
@@ -330,7 +330,7 @@ export default function ProfileScreen() {
 
         <Pressable
           onPress={() => router.push("/splash")}
-          style={({ pressed }) => [styles.dedicationBtn, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 }]}
+          style={({ pressed }) => [styles.dedicationBtn, { backgroundColor: colors.glass, borderColor: colors.border, opacity: pressed ? 0.85 : 1, shadowColor: colors.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 }]}
         >
           <View style={styles.dedicationContent}>
             <View style={styles.dedicationText}>
@@ -343,7 +343,7 @@ export default function ProfileScreen() {
           </View>
         </Pressable>
 
-        <View style={[styles.aboutCard, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 }]}>
+        <View style={[styles.aboutCard, { backgroundColor: colors.glass, borderColor: colors.border, shadowColor: colors.primary, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 }]}>
           <Text style={[styles.aboutTitle, { color: colors.foreground }]}>{t.about}</Text>
           <Text style={[styles.aboutText, { color: colors.mutedForeground }]}>{t.aboutText}</Text>
           <View style={[styles.versionRow, { borderTopColor: colors.border }]}>
