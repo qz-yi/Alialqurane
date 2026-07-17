@@ -1,7 +1,5 @@
 import { BlurView } from "expo-blur";
-import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Tabs } from "expo-router";
-import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
 import { SymbolView } from "expo-symbols";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
@@ -11,8 +9,29 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useTranslations } from "@/hooks/useTranslations";
 
+// iOS 26+ Liquid Glass / NativeTabs — loaded lazily so Android never touches
+// the native module (which has no Android implementation and would crash).
+const getIOSOnlyModules = () => {
+  if (Platform.OS !== "ios") return { isLiquidGlassAvailable: () => false, NativeTabs: null, Icon: null, Label: null };
+  try {
+    const glassEffect = require("expo-glass-effect");
+    const nativeTabs = require("expo-router/unstable-native-tabs");
+    return {
+      isLiquidGlassAvailable: glassEffect.isLiquidGlassAvailable,
+      NativeTabs: nativeTabs.NativeTabs,
+      Icon: nativeTabs.Icon,
+      Label: nativeTabs.Label,
+    };
+  } catch {
+    return { isLiquidGlassAvailable: () => false, NativeTabs: null, Icon: null, Label: null };
+  }
+};
+
+const { isLiquidGlassAvailable, NativeTabs, Icon, Label } = getIOSOnlyModules();
+
 function NativeTabLayout() {
   const t = useTranslations();
+  if (!NativeTabs || !Icon || !Label) return null;
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="profile">
@@ -130,7 +149,9 @@ function ClassicTabLayout() {
 }
 
 export default function TabLayout() {
-  if (isLiquidGlassAvailable()) {
+  // Only iOS 26+ supports Liquid Glass native tabs. On Android/web, always use
+  // the classic tab bar to avoid native module crashes during initialization.
+  if (Platform.OS === "ios" && isLiquidGlassAvailable()) {
     return <NativeTabLayout />;
   }
   return <ClassicTabLayout />;
