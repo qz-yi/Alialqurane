@@ -75,6 +75,11 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  # React must stay at exactly 19.1.0 — Expo SDK 54 + RN 0.81.5 require it.
+  # Any other version causes a "Incompatible React versions" crash on launch.
+  react: "19.1.0"
+  react-dom: "19.1.0"
+
   # replit uses linux-x64 only, we can exclude all other platforms
   "esbuild>@esbuild/darwin-arm64": "-"
   "esbuild>@esbuild/darwin-x64": "-"
